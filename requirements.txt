@@ -12,4 +12,4 @@ yt-dlp-ejs>=0.8.0  # JS-challenge solver scripts used together with node (--js-r
 
 # dev/test only
 pytest>=9.2.0
-pyflakes>=3.4.0
+pyflakes>=4.0.3
