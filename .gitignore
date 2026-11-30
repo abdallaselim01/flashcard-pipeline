@@ -1,0 +1,28 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+data/
+listener.log
+listener.old.log
+logs/
+backups/
+.pytest_cache/
+tests/__pycache__/
+
+# Local/OS/editor artifacts
+.env.*
+!.env.example
+*.egg-info/
+dist/
+build/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Personal study data never belongs in the repository
+*.db
+*.apkg
+*.mp3
+*.log

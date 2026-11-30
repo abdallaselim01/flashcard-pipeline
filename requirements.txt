@@ -1,0 +1,15 @@
+yt-dlp>=2026.11.23
+google-genai>=3.6.1,<4
+requests>=2.34.2
+pydantic>=2.14.4,<3
+python-dotenv>=1.2.4
+imageio-ffmpeg>=0.8.2
+edge-tts>=7.4.1
+# the range yt-dlp supports (its own metadata: <0.18); outside it impersonation is silently disabled
+# exact tested versions: requirements.lock. Install into the project's own .venv.
+curl_cffi>=0.17,<0.18
+yt-dlp-ejs>=0.8.0  # JS-challenge solver scripts used together with node (--js-runtimes node)
+
+# dev/test only
+pytest>=9.2.0
+pyflakes>=3.4.0
