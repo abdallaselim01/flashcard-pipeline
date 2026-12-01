@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flashcards"
+version = "0.1.0"
+description = "Template pipeline that turns video lessons into verified Anki flashcards: fetch, transcribe, extract, verify, push."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = [
+    "yt-dlp>=2026.11.23",
+    "google-genai>=3.6.1,<4",
+    "requests>=2.34.2",
+    "python-dotenv>=1.2.4",
+    "pydantic>=2.14.4,<3",
+    "imageio-ffmpeg>=0.8.2",
+    "edge-tts>=7.4.1",
+    "curl_cffi>=0.17,<0.18",
+    "yt-dlp-ejs>=0.8.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyflakes>=4.0.3"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# no .pytest_cache folder; check_*.py are standalone scripts run by tests/test_script_checks.py
+addopts = "-p no:cacheprovider"
