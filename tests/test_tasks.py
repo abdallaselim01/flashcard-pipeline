@@ -121,3 +121,10 @@ def test_rolling_back_reinstalls_the_old_version_and_reports_whether_it_works_ag
     run, calls = _runner(iter([SimpleNamespace(stdout="", returncode=0), ok, ok]))   # pip install, then the two checks
     assert update.roll_back("2026.8.19", run=run) is True
     assert "yt-dlp==2026.8.19" in calls[0]
+
+def test_pip_is_installed_and_declared_because_the_ytdlp_update_runs_it():
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    assert importlib.util.find_spec("pip") is not None
+    assert '"pip>=' in (root / "pyproject.toml").read_text(encoding="utf-8")

@@ -520,8 +520,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import sys as _sys
-
     from flashcards.runlock import run_locked_main
 
     raise SystemExit(run_locked_main("deck_health_check", main, enabled=True))

@@ -187,3 +187,7 @@ watcher that toasts when any task is missing, overdue or failed.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Architecture
+
+See [docs/architecture.md](docs/architecture.md).

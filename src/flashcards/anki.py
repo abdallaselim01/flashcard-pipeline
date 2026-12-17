@@ -601,7 +601,6 @@ def backup_collection(reason: str = "manual", log=print) -> str | None:
         return None
 
     import glob
-    import shutil
     from datetime import datetime
 
     collection_paths = glob.glob(os.path.join(anki2_root, "*", "collection.anki2"))

@@ -673,7 +673,7 @@ def replay_lesson(video_id: str, course_id: str = DEFAULT_COURSE_ID, log=print, 
         # succeeded -- or a new one was asked for: make it from the archived audio (downloaded
         # only if that is missing too).
         try:
-            source = lesson_audio.ensure_transcript(course, record.url, log=rlog, force=True)
+            lesson_audio.ensure_transcript(course, record.url, log=rlog, force=True)
         except Exception as e:
             rlog(f"✗ Transcription failed: {e}")
             rlog.exception("transcribe", e)
