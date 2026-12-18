@@ -44,6 +44,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 
 from .config import LISTENER_HOST, LISTENER_PORT, describe_keys, load_env
 from .models import get_chain
+from .redact import redact
 
 from .pipeline import process_lesson
 from .transcript import extract_video_id
@@ -112,7 +113,7 @@ class _Stamped:
                     out.append(datetime.now().strftime("[%m-%d %H:%M:%S] "))
                 out.append(part)
                 self._bol = part.endswith("\n")
-            self._inner.write("".join(out))
+            self._inner.write(redact("".join(out)))
         return len(s)
 
     def flush(self):

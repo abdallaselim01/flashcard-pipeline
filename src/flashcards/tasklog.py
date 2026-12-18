@@ -11,6 +11,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from .redact import RedactingStream
+
 LOG_DIR = Path(__file__).resolve().parent.parent.parent / "logs" / "tasks"
 MAX_BYTES = 1_000_000
 
@@ -33,4 +35,4 @@ def log_to_file_when_silent(script_file: str) -> None:
     _rotate(path)
     handle = open(path, "a", encoding="utf-8", buffering=1)
     handle.write("\n===== {} =====\n".format(datetime.now().isoformat(timespec="seconds")))
-    sys.stdout = sys.stderr = handle
+    sys.stdout = sys.stderr = RedactingStream(handle)
