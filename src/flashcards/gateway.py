@@ -298,7 +298,7 @@ def make_client() -> Client:
     return Client()
 
 
-MAX_OUTPUT_TOKENS = 65_536   # the output limit of gemini-4-hydrogen (and of the flash models before it); thinking tokens count toward it
+MAX_OUTPUT_TOKENS = 65_536   # the output limit of gemini-4-helium (the same as gemini-4-hydrogen and the flash models before it); thinking tokens count toward it
 
 
 def max_settings() -> dict:

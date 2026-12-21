@@ -2,9 +2,9 @@
 from flashcards import extractor, models, proofread
 
 
-def test_default_chain_is_hydrogen_then_the_two_flash_fallbacks(monkeypatch):
+def test_default_chain_is_helium_and_nothing_else(monkeypatch):
     monkeypatch.delenv("GEMINI_MODELS", raising=False)
-    chain = ("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash")
+    chain = ("gemini-4-helium",)      # 21 Dec 2026, the owner's decision: no Hydrogen and no flash fallback
     assert models.DEFAULT_CHAIN == chain
     assert models.get_chain() == list(chain)
 

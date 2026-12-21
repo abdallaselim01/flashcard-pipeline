@@ -21,13 +21,11 @@ import re
 import time
 from pathlib import Path
 
-# Nov 2026: gemini-4-hydrogen leads (the owner's decision); gemini-3.8-flash and gemini-3.6-flash follow it as fallbacks, in that order
-# (24 Nov 2026), so an overloaded or quota-closed Hydrogen no longer stops the pipeline while a flash model is still open. This tuple is the
-# ONLY place the chain lives: .env and .env.example carry no GEMINI_MODELS line any more (it stays available as an optional override).
+# 21 Dec 2026 (the owner's decision): ALL work runs on gemini-4-helium and nothing else -- no Hydrogen and no flash fallback. An overloaded
+# or quota-closed Helium makes the pipeline wait instead of falling through to a weaker model. This tuple is the ONLY place the chain lives:
+# .env and .env.example carry no GEMINI_MODELS line (it stays available as an optional override). Before: Hydrogen, then 3.8-flash, 3.6-flash.
 DEFAULT_CHAIN: tuple[str, ...] = (
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash",
+    "gemini-4-helium",
 )
 
 # Models Google has retired: every request to the old name is answered by its replacement (Gemini API
