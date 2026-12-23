@@ -31,4 +31,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # no .pytest_cache folder; check_*.py are standalone scripts run by tests/test_script_checks.py
-addopts = "-p no:cacheprovider"
+addopts = "-p no:cacheprovider --basetemp=_tmp_pytest"
