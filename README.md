@@ -154,7 +154,7 @@ audio: devices with a voice would read the raw markup aloud.
 
 `python scripts/register_tasks.py` creates every Windows Scheduled Task from the table in
 `src/flashcards/tasks.py`: cycle-review reminder, voice-note processing, weekly voice prompt, weekly backup,
-yt-dlp update, deck health check (repairs, then toasts only if something is left), listener guard, and a
+yt-dlp update, library update (checked daily; stable releases at least 3 days old; rolled back when the tests fail), deck health check (repairs, then toasts only if something is left), listener guard, and a
 watcher that toasts when any task is missing, overdue or failed.
 
 ## Safety, retention, tests

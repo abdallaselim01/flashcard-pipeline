@@ -38,6 +38,9 @@ def _isolated_paths(tmp_path, monkeypatch):
     """Each path above points into the test's own temp folder."""
     for module, name, folder in ISOLATED_PATHS:
         monkeypatch.setattr(importlib.import_module(f"flashcards.{module}"), name, tmp_path / "isolated" / folder)
+    # The suite must not depend on who started it: a holder of the real run lock (the library updater, the health check) hands its
+    # children FLASHCARDS_RUNLOCK_HELD, which would make the run-lock tests see a lock they never took.
+    monkeypatch.delenv("FLASHCARDS_RUNLOCK_HELD", raising=False)
 
 
 @pytest.fixture(autouse=True)

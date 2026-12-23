@@ -37,6 +37,8 @@ TASKS = (
     Task("FlashcardDeckHealthCheck", "deck_health_check.py", "--notify", at="10:00", ok_results=(0, 1)),
     Task("FlashcardScheduledBackup", "scheduled_backup.py", schedule="weekly", day="Sunday", at="10:15"),
     Task("FlashcardUpdateYtDlp", "update_ytdlp.py", schedule="weekly", day="Sunday", at="10:30"),
+    # every other library: checked daily, updated once a week when a stable release at least 3 days old exists; exit code 75 = a lesson held the run lock (tomorrow's run tries again)
+    Task("FlashcardUpdateLibs", "update_libs.py", at="10:45", ok_results=(0, 75)),
     # exit code 1 = "found a problem and said so"
     Task("FlashcardTaskWatch", "task_watch.py", at="12:00", ok_results=(0, 1)),
     # keeps the bookmarklet's local server alive: silent while it answers; exit code 1 = it does not (task_watch reports that daily)

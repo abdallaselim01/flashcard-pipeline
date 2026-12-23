@@ -1,0 +1,246 @@
+"""Daily check, weekly update: brings every library of the project to the newest STABLE release, the safe way.
+
+yt-dlp has its own, more frequent updater (update_ytdlp.py: YouTube breaks old versions). This one looks after everything else in
+requirements.txt and its dependencies (google-genai, pydantic, requests, edge-tts, imageio-ffmpeg, curl_cffi, pytest ...).
+
+WHICH VERSION. pip picks the newest release that satisfies the ranges written in requirements.txt (those ranges stay: for example
+curl_cffi must remain in the range yt-dlp supports), never a pre-release (pip's default), and only a release that is at least
+MIN_AGE (3 days) old (--uploaded-prior-to): a brand-new release is the one most likely to be pulled again. Dependencies of the
+libraries are brought up too (--upgrade-strategy eager).
+
+WHEN IT IS KEPT. The upgrade is done in the project's own .venv, under the same run lock as a lesson or the yt-dlp update (a library
+must not change under a running download), and it stays only when all of these pass:
+  1. `pip check` finds no broken requirement;
+  2. every library the code needs imports;
+  3. the whole test suite passes.
+Any failure puts the exact previous versions back (backups/libs_<time>/freeze_before.txt is the record of them) and tells you with a
+toast. A plan that failed once is not tried again until a newer release changes it.
+
+AFTER A SUCCESS requirements.lock is rewritten (committed in the local git repository, nothing is pushed) and the listener is stopped:
+its supervisor starts it again within seconds, on the new libraries. Nothing is shown when all goes well; the log is
+logs/tasks/update_libs.log.
+
+The scheduled task runs daily (a PC that sleeps through one day still catches up); the work itself happens once the last success is
+CHECK_EVERY_DAYS old. Exit codes: 0 = done or nothing to do, 1 = the update failed and was rolled back, 75 = a lesson held the lock.
+"""
+from __future__ import annotations
+
+import sys
+
+from flashcards.tasklog import log_to_file_when_silent  # noqa: E402
+
+log_to_file_when_silent(__file__)
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+import hashlib
+import json
+import re
+import subprocess
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from flashcards.notify import send_toast  # noqa: E402
+from flashcards.runlock import run_locked_main  # noqa: E402
+
+MIN_AGE = "P3D"                       # a release must be at least 3 days old
+CHECK_EVERY_DAYS = 6
+STATE_PATH = ROOT / "data" / "libs_update_state.json"
+TMP_DIR = ROOT / "data" / "tmp"
+BACKUPS = ROOT / "backups"
+LOCK_FILE = ROOT / "requirements.lock"
+OWN_PACKAGE = "flashcards"            # the project itself (editable install): not a library to pin
+IMPORTS = ("google.genai", "yt_dlp", "pydantic", "requests", "dotenv", "imageio_ffmpeg", "edge_tts", "curl_cffi", "flashcards")
+PYTEST_TIMEOUT_SECONDS = 1800
+PIP_TIMEOUT_SECONDS = 900
+_QUIET = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "creationflags": subprocess.CREATE_NO_WINDOW}
+
+
+# ---------------------------------------------------------------- pure helpers
+def normalize(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def lock_lines(installed: list[dict]) -> list[str]:
+    """requirements.lock: `name==version`, names normalized, sorted, without the project's own package."""
+    return sorted(f"{normalize(p['name'])}=={p['version']}" for p in installed if normalize(p["name"]) != normalize(OWN_PACKAGE))
+
+
+def plan_from_report(report: dict) -> list[str]:
+    """`name==version` of what pip would install, from `pip install --dry-run --report`."""
+    plan = []
+    for item in report.get("install", []):
+        meta = item.get("metadata", {})
+        if meta.get("name") and meta.get("version") and normalize(meta["name"]) != normalize(OWN_PACKAGE):
+            plan.append(f"{normalize(meta['name'])}=={meta['version']}")
+    return sorted(plan)
+
+
+def plan_signature(plan: list[str]) -> str:
+    return hashlib.sha256("\n".join(plan).encode()).hexdigest()[:16]
+
+
+def due(state: dict, now: datetime) -> bool:
+    """True when the last success is old enough for another check."""
+    last = state.get("last_success")
+    return not last or now - datetime.fromisoformat(last) >= timedelta(days=CHECK_EVERY_DAYS)
+
+
+# ---------------------------------------------------------------- state
+def read_state() -> dict:
+    try:
+        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(state: dict) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STATE_PATH.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+
+
+# ---------------------------------------------------------------- pip, tests, git
+def python_exe() -> str:
+    """The console interpreter next to the running one (the scheduled task runs under pythonw.exe)."""
+    exe = Path(sys.executable)
+    console = exe.with_name("python.exe")
+    return str(console if console.exists() else exe)
+
+
+def run(args: list, timeout: float, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(args, cwd=str(ROOT), timeout=timeout, **{**_QUIET, **kw})
+
+
+def pip(*args: str, timeout: float = PIP_TIMEOUT_SECONDS) -> subprocess.CompletedProcess:
+    return run([python_exe(), "-m", "pip", *args, "--disable-pip-version-check", "--no-input"], timeout)
+
+
+def pip_install_args(*extra: str) -> list[str]:
+    return ["install", "--upgrade", "--upgrade-strategy", "eager", "-r", str(ROOT / "requirements.txt"),
+            "--uploaded-prior-to", MIN_AGE, *extra]
+
+
+def installed() -> list[dict]:
+    out = pip("list", "--format=json")
+    return json.loads(out.stdout) if out.returncode == 0 else []
+
+
+def plan() -> tuple[list[str] | None, str]:
+    """What an upgrade would install, or None when pip could not work it out (no network ...)."""
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    report = TMP_DIR / "libs_plan.json"
+    report.unlink(missing_ok=True)
+    done = pip(*pip_install_args("--dry-run", "--quiet", "--report", str(report)))
+    if done.returncode != 0 or not report.exists():
+        return None, (done.stderr or done.stdout).strip()[-400:]
+    try:
+        return plan_from_report(json.loads(report.read_text(encoding="utf-8"))), ""
+    finally:
+        report.unlink(missing_ok=True)
+
+
+def checks() -> tuple[bool, str]:
+    """pip check, the imports, then the whole test suite. (ok, what failed)"""
+    bad = pip("check")
+    if bad.returncode != 0:
+        return False, "pip check: " + (bad.stdout or bad.stderr).strip()[-300:]
+    probe = run([python_exe(), "-B", "-c", "import " + ", ".join(IMPORTS)], 120)
+    if probe.returncode != 0:
+        return False, "import: " + (probe.stderr or probe.stdout).strip()[-300:]
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    tests = run([python_exe(), "-B", "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", f"--basetemp={TMP_DIR / 'pytest_libs'}"],
+                PYTEST_TIMEOUT_SECONDS)
+    if tests.returncode != 0:
+        return False, "tests: " + "\n".join(tests.stdout.strip().splitlines()[-6:])
+    return True, ""
+
+
+def roll_back(freeze_file: Path) -> bool:
+    """Puts the exact previous versions back; True when pip check and the imports pass again."""
+    pip("install", "--no-deps", "-r", str(freeze_file))
+    return pip("check").returncode == 0 and run([python_exe(), "-B", "-c", "import " + ", ".join(IMPORTS)], 120).returncode == 0
+
+
+def write_lock(lines: list[str]) -> bool:
+    """Rewrites requirements.lock (CRLF, like the file was); True when it changed."""
+    text = "\r\n".join(lines) + "\r\n"
+    try:
+        if LOCK_FILE.read_bytes().decode("utf-8") == text:
+            return False
+    except OSError:
+        pass
+    LOCK_FILE.write_bytes(text.encode("utf-8"))
+    return True
+
+
+def commit_lock(note: str) -> None:
+    """Commits requirements.lock in the local repository (never pushes). A project without git just skips this."""
+    try:
+        run(["git", "add", "requirements.lock"], 60)
+        run(["git", "-c", "user.name=Library updater", "-c", "user.email=updater@localhost", "commit", "-q", "-m",
+             f"Automatic library update: {note}", "--", "requirements.lock"], 60)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"git commit skipped: {e}")
+
+
+def restart_listener() -> None:
+    """Stops the listener; run_listener_supervised.bat starts it again within seconds, on the new libraries."""
+    script = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match 'flashcards\\.listener' } "
+              "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
+    run(["powershell", "-NoProfile", "-Command", script], 60)
+
+
+# ---------------------------------------------------------------- the whole run
+def main(now: datetime | None = None) -> int:
+    now = now or datetime.now()
+    state = read_state()
+    if not due(state, now):
+        print(f"nothing to do: last successful check {state['last_success']}")
+        return 0
+    wanted, why = plan()
+    if wanted is None:
+        print(f"could not work out an update (no network?): {why}")
+        return 0                                        # not a failure of the system; tomorrow's run tries again
+    if not wanted:
+        print("all libraries are on the newest stable release (at least 3 days old)")
+        write_state({**state, "last_success": now.isoformat(timespec="seconds"), "last_result": "up to date"})
+        return 0
+    signature = plan_signature(wanted)
+    if state.get("failed_plan") == signature:
+        print(f"this update failed before and nothing newer exists: {', '.join(wanted)}")
+        return 0
+
+    folder = BACKUPS / f"libs_{now:%Y%m%d_%H%M%S}"
+    folder.mkdir(parents=True, exist_ok=True)
+    freeze = folder / "freeze_before.txt"
+    before = installed()
+    freeze.write_text("\n".join(f"{p['name']}=={p['version']}" for p in before if normalize(p["name"]) != normalize(OWN_PACKAGE)) + "\n",
+                      encoding="utf-8")
+    print(f"updating {len(wanted)} libraries: {', '.join(wanted)}")
+    done = pip(*pip_install_args())
+    ok, reason = (True, "") if done.returncode == 0 else (False, "pip install: " + (done.stderr or done.stdout).strip()[-300:])
+    if ok:
+        ok, reason = checks()
+    if not ok:
+        back = roll_back(freeze)
+        print(f"FAILED, {'rolled back' if back else 'ROLLBACK ALSO FAILED'}: {reason}")
+        write_state({**state, "failed_plan": signature, "last_result": "rolled back" if back else "rollback failed"})
+        send_toast("Flashcard libraries: update undone" if back else "Flashcard libraries: update FAILED and rollback failed",
+                   f"{', '.join(wanted[:4])}{' ...' if len(wanted) > 4 else ''}: {reason.splitlines()[0][:140]}", ok=False, log=print)
+        return 1
+
+    changed = write_lock(lock_lines(installed()))
+    if changed:
+        commit_lock(", ".join(wanted[:6]) + (" ..." if len(wanted) > 6 else ""))
+    state.pop("failed_plan", None)
+    write_state({**state, "last_success": now.isoformat(timespec="seconds"), "last_result": f"updated {len(wanted)}"})
+    print(f"updated and verified: {', '.join(wanted)}; restarting the listener")
+    restart_listener()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_locked_main("update_libs", main))
