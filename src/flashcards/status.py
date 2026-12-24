@@ -90,10 +90,25 @@ def render(course: CourseProfile, rows: list[LessonStatus], quota: str, listener
     return "\n".join(lines)
 
 
-def show(course: CourseProfile, log=print) -> int:
+def text(course: CourseProfile) -> str:
+    """The whole picture as plain text, derived on the spot (the terminal command and the web page print exactly this)."""
     rows = lesson_rows(course, anki_card_counter(course))
     chain_all, chain_open = models.get_chain(course.gemini_models, skip_cooling=False), models.get_chain(course.gemini_models)
     wait = models.seconds_until_open(chain_all)
-    log(render(course, rows, quota_line(chain_all, [m for m in chain_all if m in chain_open] if wait == 0 else [], wait),
-               listener_guard.port_answers(), incomplete.all_markers(course.id)))
+    return render(course, rows, quota_line(chain_all, [m for m in chain_all if m in chain_open] if wait == 0 else [], wait),
+                  listener_guard.port_answers(), incomplete.all_markers(course.id))
+
+
+def show(course: CourseProfile, log=print) -> int:
+    log(text(course))
     return 0
+
+
+def page(course: CourseProfile) -> str:
+    """The same text as a small web page (http://127.0.0.1:<listener port>/status): read-only, reloads itself every 30 seconds, and
+    -- like the text -- is derived anew on every load, so it can never be stale or disagree with the archive and Anki."""
+    import html
+    return ("<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            "<meta name=\"color-scheme\" content=\"light dark\"><meta http-equiv=\"refresh\" content=\"30\"><title>Flashcards status</title>"
+            "<body style=\"font:14px/1.5 ui-monospace,Consolas,monospace;padding:1rem;max-width:60rem;margin:auto\">"
+            f"<pre style=\"white-space:pre-wrap\">{html.escape(text(course))}</pre><p>Read-only. Reloads every 30 seconds.</p></body>")

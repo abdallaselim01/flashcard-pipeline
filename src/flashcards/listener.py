@@ -365,9 +365,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
+    def _send_status_page(self, course_id: str) -> None:
+        from . import status
+        try:
+            course = get_course(course_id)
+        except Exception:
+            self._send(404, f"unknown course {course_id!r}")
+            return
+        self._send(200, status.page(course), content_type="text/html; charset=utf-8")
+
     def do_GET(self):
         parsed = urlparse(self.path)
         if not self._gate(parsed.path):
+            return
+        if parsed.path == "/status":                       # a read-only page for the browser: where the course stands
+            self._send_status_page((parse_qs(parsed.query).get("course") or [DEFAULT_COURSE_ID])[0])
             return
         if parsed.path != "/process":
             self._send(404, "not found")
