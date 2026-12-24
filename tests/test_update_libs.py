@@ -37,12 +37,13 @@ def test_a_check_is_due_only_when_the_last_success_is_old_enough():
     assert update.due({"last_success": (NOW - timedelta(days=6)).isoformat()}, NOW)
 
 
-def _wire(update, monkeypatch, tmp_path, *, state, wanted, checks_result, pip_code=0):
+def _wire(update, monkeypatch, tmp_path, *, state, wanted, checks_result, pip_code=0, runtime=()):
     saved, calls = {}, []
     monkeypatch.setattr(update, "BACKUPS", tmp_path)
     monkeypatch.setattr(update, "read_state", lambda: dict(state))
     monkeypatch.setattr(update, "write_state", lambda s: saved.update(s))
     monkeypatch.setattr(update, "plan", lambda: (wanted, ""))
+    monkeypatch.setattr(update, "update_runtime", lambda: list(runtime))
     monkeypatch.setattr(update, "installed", lambda: [{"name": "google-genai", "version": "3.11.0"}])
     monkeypatch.setattr(update, "pip", lambda *a, **k: calls.append(("pip", a)) or SimpleNamespace(returncode=pip_code, stdout="", stderr="boom"))
     monkeypatch.setattr(update, "checks", lambda: checks_result)
@@ -104,3 +105,22 @@ def test_pip_is_asked_for_stable_releases_at_least_three_days_old_with_the_depen
     update = _script()
     args = update.pip_install_args("--dry-run")
     assert "--pre" not in args and args[args.index("--uploaded-prior-to") + 1] == "P3D" and "eager" in args and args[-1] == "--dry-run"
+
+def test_a_runtime_only_change_is_verified_and_then_the_listener_restarts(monkeypatch, tmp_path):
+    update = _script()
+    saved, calls = _wire(update, monkeypatch, tmp_path, state={}, wanted=[], checks_result=(True, ""), runtime=["python 3.15.3 -> 3.15.4"])
+    assert update.main(NOW) == 0
+    assert [c[0] for c in calls] == ["restart"] and saved["last_result"] == "runtime python 3.15.3 -> 3.15.4" and "last_success" in saved
+
+
+def test_a_runtime_change_that_fails_the_checks_is_reported_and_stops_the_run(monkeypatch, tmp_path):
+    update = _script()
+    saved, calls = _wire(update, monkeypatch, tmp_path, state={}, wanted=[], checks_result=(False, "tests: 1 failed"), runtime=["uv 0.14.0 -> 0.14.1"])
+    assert update.main(NOW) == 1
+    assert [c[0] for c in calls] == ["toast"] and "last_success" not in saved and saved["last_result"] == "runtime update failed the checks"
+
+
+def test_nothing_changed_anywhere_is_still_just_up_to_date(monkeypatch, tmp_path):
+    update = _script()
+    saved, calls = _wire(update, monkeypatch, tmp_path, state={}, wanted=[], checks_result=(True, ""), runtime=[])
+    assert update.main(NOW) == 0 and calls == [] and saved["last_result"] == "up to date"

@@ -16,6 +16,12 @@ must not change under a running download), and it stays only when all of these p
 Any failure puts the exact previous versions back (backups/libs_<time>/freeze_before.txt is the record of them) and tells you with a
 toast. A plan that failed once is not tried again until a newer release changes it.
 
+THE RUNTIME TOO (no administrator rights needed): in the same run `uv self update` brings uv itself up, and `uv python upgrade X.Y` brings the
+Python patch release the .venv is built on (3.15.3 -> 3.15.4; the .venv follows through uv's minor-version link, the old patch stays installed
+beside it). A runtime change goes through the same checks (pip check, imports, the whole test suite); it cannot be rolled back by pip, so a
+failure there is reported with a toast and the run stops. Node, git and gh are system-wide installs: they need an administrator (see the
+project's scripts for that part).
+
 AFTER A SUCCESS requirements.lock is rewritten (committed in the local git repository, nothing is pushed) and the listener is stopped:
 its supervisor starts it again within seconds, on the new libraries. Nothing is shown when all goes well; the log is
 logs/tasks/update_libs.log.
@@ -186,6 +192,39 @@ def commit_lock(note: str) -> None:
         print(f"git commit skipped: {e}")
 
 
+def _uv() -> str | None:
+    import shutil
+    return shutil.which("uv") or next((str(p) for p in (Path.home() / ".local" / "bin" / "uv.exe",) if p.exists()), None)
+
+
+def _python_version() -> str:
+    done = run([python_exe(), "-c", "import platform; print(platform.python_version())"], 60)
+    return done.stdout.strip() if done.returncode == 0 else "?"
+
+
+def update_runtime() -> list[str]:
+    """uv itself and the Python patch release of the .venv, both without administrator rights. Returns what changed
+    (["uv 0.14.0 -> 0.14.1", "python 3.15.3 -> 3.15.4"]); empty when nothing changed, uv is missing or the network is."""
+    uv = _uv()
+    if not uv:
+        return []
+    changes = []
+    try:
+        before = run([uv, "--version"], 60).stdout.split()[1:2]
+        run([uv, "self", "update"], 300)
+        after = run([uv, "--version"], 60).stdout.split()[1:2]
+        if before and after and before != after:
+            changes.append(f"uv {before[0]} -> {after[0]}")
+        py_before = _python_version()
+        run([uv, "python", "upgrade", f"{sys.version_info.major}.{sys.version_info.minor}"], 900)
+        py_after = _python_version()
+        if py_before != py_after and "?" not in (py_before, py_after):
+            changes.append(f"python {py_before} -> {py_after}")
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"runtime update skipped: {e}")
+    return changes
+
+
 def restart_listener() -> None:
     """Stops the listener; run_listener_supervised.bat starts it again within seconds, on the new libraries."""
     script = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match 'flashcards\\.listener' } "
@@ -200,13 +239,30 @@ def main(now: datetime | None = None) -> int:
     if not due(state, now):
         print(f"nothing to do: last successful check {state['last_success']}")
         return 0
+    runtime = update_runtime()
+    if runtime:
+        print(f"runtime updated: {', '.join(runtime)}")
     wanted, why = plan()
     if wanted is None:
         print(f"could not work out an update (no network?): {why}")
-        return 0                                        # not a failure of the system; tomorrow's run tries again
-    if not wanted:
+        if runtime:                                     # the runtime did change: it must still be verified
+            wanted = []
+        else:
+            return 0                                    # not a failure of the system; tomorrow's run tries again
+    if not wanted and not runtime:
         print("all libraries are on the newest stable release (at least 3 days old)")
         write_state({**state, "last_success": now.isoformat(timespec="seconds"), "last_result": "up to date"})
+        return 0
+    if not wanted:                                      # only the runtime changed: same checks, nothing for pip to undo
+        ok, reason = checks()
+        if not ok:
+            print(f"FAILED after the runtime update ({', '.join(runtime)}): {reason}")
+            write_state({**state, "last_result": "runtime update failed the checks"})
+            send_toast("Flashcard runtime: checks FAILED after the update", f"{', '.join(runtime)}: {reason.splitlines()[0][:140]}", ok=False, log=print)
+            return 1
+        write_state({**state, "last_success": now.isoformat(timespec="seconds"), "last_result": f"runtime {', '.join(runtime)}"})
+        print("runtime verified; restarting the listener")
+        restart_listener()
         return 0
     signature = plan_signature(wanted)
     if state.get("failed_plan") == signature:
