@@ -1,12 +1,10 @@
 """card_ops: the guarded Anki write primitives -- change only the meaning, never destroy review history."""
 import importlib.util
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
 from flashcards.anki import _format_back
-from flashcards.cardedit import parse_back
 from flashcards.extractor import VocabItem
 
 

@@ -8,12 +8,10 @@ live pipeline applies before AND after the merge model, and that the cleanup scr
 health check reuse -- while sections of DIFFERENT lessons are never merged away.
 """
 import importlib.util
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
 
 from flashcards import anki, rule_sections
 from flashcards.rule_merge import RuleMergeDecision, RuleSection

@@ -1,6 +1,5 @@
 """Incomplete lessons: a lesson that ends with taught words still without a card is marked, retried by the listener by itself, and
 forgotten once it is complete (or its course is wiped). No model, no Anki, no network."""
-import dataclasses
 import os
 from contextlib import ExitStack
 from types import SimpleNamespace

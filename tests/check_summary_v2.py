@@ -1,5 +1,5 @@
 import os
-import sys, types as _t, re
+import sys, re
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 from flashcards import single_extract as se, anki, review, audit
 

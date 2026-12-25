@@ -22,7 +22,7 @@ TRANSCRIPT = "\n".join([
     "Ali pushed his trolley\u060c \u062f\u0641\u0639 \u0639\u0644\u064a \u0639\u0631\u0628\u062a\u0647.",   # a sentence translation: not an entry
     f"{KALIMA} laugh {YANI} {AR}\u060c",
     f"arrange {YANI} {AR} \u0648 neat {YANI} {AR}",
-    f"\u0628\u062a\u0645\u0631\u0631\u0647\u0627 \u0643\u062f\u0629 \u0627\u0633\u0645\u0647 swipe.",    # named, not glossed: \"called swipe\"
+    "\u0628\u062a\u0645\u0631\u0631\u0647\u0627 \u0643\u062f\u0629 \u0627\u0633\u0645\u0647 swipe.",    # named, not glossed: \"called swipe\"
     f"\u0641\u0642\u0631\u0629 \"{RULES}\"",
     f"{KALIMA} frozen {YANI} {AR}",           # after the rules section opens: never a candidate
 ])

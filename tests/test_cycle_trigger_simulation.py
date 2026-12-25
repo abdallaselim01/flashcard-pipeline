@@ -10,7 +10,6 @@ real against an in-memory Anki). Checks that:
   * re-processing the last lesson or replaying an earlier lesson does not rebuild/re-track anything.
 """
 import importlib.util
-import re
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path

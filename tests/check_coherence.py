@@ -1,5 +1,5 @@
 """Offline checks for the prompt-coherence changes (no model call, no Anki)."""
-import pathlib, re, sys, types as _t
+import pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from flashcards import completion, recall, single_extract as se, taught
 from flashcards.extractor import VocabItem, ExtractionOutcome
