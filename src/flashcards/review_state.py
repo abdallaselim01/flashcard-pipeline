@@ -26,9 +26,6 @@ from datetime import datetime
 from pathlib import Path
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent / "data" / "reviews"
-# The local listener (listener.py) the review page talks to -- it is already running in the
-# background for the bookmarklet, so the page needs no server of its own.
-from .config import LISTENER_PORT  # noqa: E402  (the one definition of the listener port)
 MAX_REMINDERS = 5
 
 
