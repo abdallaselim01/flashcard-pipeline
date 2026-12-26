@@ -60,6 +60,15 @@ def _sanitize_filename(text: str) -> str:
 # letter NAME is unreliable too (SSML phoneme tags cannot be passed through the library, which escapes its input).
 # So for such a card anki.py passes the lesson's own EXAMPLE WORD as `speak_text`; the table below is only the
 # fallback for when no example was given.
+_GERMAN_LETTER_NAMES = {
+    "a": "Ah", "\u00e4": "\u00c4h", "b": "Beh", "c": "Tseh", "d": "Deh",
+    "e": "Eh", "f": "Eff", "g": "Geh", "h": "Hah", "i": "Ih", "j": "Jot",
+    "k": "Kah", "l": "Ell", "m": "Emm", "n": "Enn", "o": "Oh",
+    "\u00f6": "\u00d6h", "p": "Peh", "q": "Kuh", "r": "Err", "s": "Ess",
+    "t": "Teh", "u": "Uh", "\u00fc": "\u00dch", "v": "Fau", "w": "Weh",
+    "x": "Iks", "y": "Ypsilon", "z": "Tsett",
+}
+
 _ENGLISH_LETTER_NAMES = {
     "a": "Ay", "b": "Bee", "c": "See", "d": "Dee", "e": "Ee", "f": "Eff",
     "g": "Jee", "h": "Aitch", "i": "Eye", "j": "Jay", "k": "Kay", "l": "El",
@@ -68,7 +77,7 @@ _ENGLISH_LETTER_NAMES = {
     "x": "Ex", "y": "Why", "z": "Zee",
 }
 
-_LETTER_NAMES_BY_LOCALE = {"en": _ENGLISH_LETTER_NAMES}  # add a table here for another voice language
+_LETTER_NAMES_BY_LOCALE = {"de": _GERMAN_LETTER_NAMES, "en": _ENGLISH_LETTER_NAMES}  # add a table here for another voice language
 
 
 def _speakable_text(term: str, voice: str) -> str:
