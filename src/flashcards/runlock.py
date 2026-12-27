@@ -12,6 +12,7 @@ whole run:
   * a waiter says who it waits for, and gives up after `timeout` seconds with RunLockBusy rather than hanging for ever.
 """
 from __future__ import annotations
+from . import settings
 
 import contextlib
 import functools
@@ -24,7 +25,7 @@ from pathlib import Path
 
 LOCK_PATH = Path(__file__).resolve().parent.parent.parent / "data" / ".run.lock"
 HELD_ENV = "FLASHCARDS_RUNLOCK_HELD"
-DEFAULT_TIMEOUT_SECONDS = 3600.0
+DEFAULT_TIMEOUT_SECONDS = settings.get("runlock.timeout_seconds")
 EX_TEMPFAIL = 75  # exit code of a script that gave up because another run held the lock
 
 _thread_lock = threading.RLock()

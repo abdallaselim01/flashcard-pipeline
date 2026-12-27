@@ -15,6 +15,7 @@ restarts: waiting would not help.) `_call_with_retry` can still retry the same m
 for it with max_retries > 0 (audio_transcript does, with its own tuning).
 """
 from __future__ import annotations
+from . import settings
 
 import time
 import json
@@ -267,7 +268,7 @@ class MissingVocabResult(BaseModel):
 
 
 # the completeness pass repeats while it still finds words, at most this many times
-COMPLETENESS_ROUNDS = 2
+COMPLETENESS_ROUNDS = settings.get("extraction.completeness_rounds")
 
 
 def verify_vocab_completeness(

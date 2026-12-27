@@ -13,6 +13,7 @@ Order = strongest first. Change it HERE (or via GEMINI_MODELS in .env, which is 
 same weak-model rule below so a stale .env can never bring them back).
 """
 from __future__ import annotations
+from . import settings
 
 import hashlib
 import json
@@ -54,7 +55,7 @@ def is_weak(model: str) -> bool:
 # out until then. The server's number is trusted as it is: no cap, and no test on the quota's NAME -- the very same
 # "PerDay" quota has been answered with 30 s at times, so only the stated delay says how long the wait is.
 COOLDOWN_FILE = Path(__file__).resolve().parent.parent.parent / "data" / "model_cooldowns.json"
-MIN_COOLDOWN_SECONDS = 5   # a 429 that states "0s" must still keep the pair closed long enough not to spin on it
+MIN_COOLDOWN_SECONDS = settings.get("models.min_cooldown_seconds")   # a 429 that states "0s" must still keep the pair closed long enough not to spin on it
 
 # The longest one model request may stay open. Only a LIMIT for a model that hangs: any answer -- success or an
 # error such as 503 -- ends the wait at once, and the chain moves on. Measured over every audited attempt (Nov 2026, thinking_level=high
@@ -62,7 +63,7 @@ MIN_COOLDOWN_SECONDS = 5   # a 429 that states "0s" must still keep the pair clo
 # waits for nothing -- 10 minutes of it per stage in one run. The old 120 s cut off answers that were about to arrive,
 # so the limit was 5 minutes.
 # 26 Dec 2026: thinking_level XHIGH thinks much longer, so the limit is 20 minutes.
-REQUEST_TIMEOUT_MS = 1_200_000
+REQUEST_TIMEOUT_MS = settings.get("models.request_timeout_ms")
 
 _MODEL_IN_ERROR = re.compile(r"'model': '([^']+)'")
 _RETRY_DELAY = re.compile(r"retryDelay['\"]?:\s*['\"](\d+(?:\.\d+)?)s")

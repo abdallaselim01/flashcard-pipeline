@@ -30,6 +30,7 @@ Outages: by default nothing is dropped when no model could be reached (tag and k
 selection.
 """
 from __future__ import annotations
+from . import settings
 
 from .languages import localize
 from .gateway import QuotaExhausted, make_client, max_settings
@@ -45,8 +46,8 @@ from pydantic import BaseModel
 from .grounding import contains_phrase, find_phrase, ground_items, locate, normalize, words_covered
 
 SKIPPED_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "skipped_unverified"
-ROUNDS = 2
-BATCH = 40
+ROUNDS = settings.get("meaning_repair.rounds")
+BATCH = settings.get("meaning_repair.batch")
 
 
 class Statement(BaseModel):

@@ -32,6 +32,7 @@ call_chain returns -- and the log and the audit show -- who really answered; the
 restarting anything.
 """
 from __future__ import annotations
+from . import settings
 
 import contextvars
 import hashlib
@@ -46,12 +47,12 @@ from .disposal import recycle
 
 QUOTA, OVERLOADED, BAD_OUTPUT = "quota", "overloaded", "bad_output"
 
-RATE_LIMIT_MAX_WAIT_SECONDS = 90          # a limit that reopens within this is waited out; a longer one is the daily cap
-OVERLOAD_PAUSE_SECONDS = 2.0              # + up to 2 s of jitter, between two passes of an overloaded chain
+RATE_LIMIT_MAX_WAIT_SECONDS = settings.get("gateway.rate_limit_max_wait_seconds")          # a limit that reopens within this is waited out; a longer one is the daily cap
+OVERLOAD_PAUSE_SECONDS = settings.get("gateway.overload_pause_seconds")              # + up to 2 s of jitter, between two passes of an overloaded chain
 OVERLOAD_DEADLINE_SECONDS = 3 * 3600      # an outage longer than this is reported, not waited for forever
 MAX_PASS_SECONDS = 25 * 60                # one pass over the chain never honestly takes longer (a call times out in 20 min at most): a pass that
                                           # lasted longer means the computer was asleep, and sleep is not an outage of the models
-BAD_OUTPUT_PASSES = 3
+BAD_OUTPUT_PASSES = settings.get("gateway.bad_output_passes")
 
 CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "ai_cache"
 
@@ -314,7 +315,7 @@ def max_settings() -> dict:
 
 # ---- the output-limit ladder: XHIGH, XHIGH, then HIGH until an answer is complete (the owner's design, 26 Dec 2026) ----
 
-XHIGH_ATTEMPTS = 2
+XHIGH_ATTEMPTS = settings.get("gateway.xhigh_attempts")
 _truncated: dict[str, int] = {}   # request -> attempts that ran out of output tokens; kept across 429 / 503 retries
 
 

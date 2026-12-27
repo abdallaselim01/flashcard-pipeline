@@ -17,6 +17,7 @@ lesson specifically because the ask was for something queryable (revisit lessons
 course, date, etc. without scanning a folder of loose files.
 """
 from __future__ import annotations
+from . import settings
 
 import sqlite3
 from dataclasses import dataclass
@@ -172,7 +173,7 @@ def list_lessons(course_id: str | None = None) -> list[ArchivedLesson]:
 # ---------------------------------------------------------------------------
 # Lesson order / cycles (used for tagging cards and for the "day 7" review)
 # ---------------------------------------------------------------------------
-CYCLE_SIZE = 6  # 6 new lessons, then a review day (change it to fit your study rhythm)
+CYCLE_SIZE = settings.get("lessons.cycle_size")  # new lessons before each review day (settings.json)
 
 
 def cycle_of(lesson_no: int) -> int:

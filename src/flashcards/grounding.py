@@ -29,6 +29,7 @@ meaning_status: "verified" | "reworded" | "unverified". Raw caption spelling is 
 card (spelling must always be correct).
 """
 from __future__ import annotations
+from . import settings
 
 import html
 import re
@@ -115,7 +116,7 @@ def term_respelling_only(old: str, new: str) -> bool:
     return squash(old) == squash(new)
 
 
-MAX_TEACHER_EXAMPLES = 3
+MAX_TEACHER_EXAMPLES = settings.get("cards.max_teacher_examples")
 
 _DEF_SEPARATOR = re.compile(r"\s[-\u2013\u2014]\s")
 _FILLER = {"\u0627\u0648", "\u0648"}  # "او" / "و": "or" / "and" between synonyms

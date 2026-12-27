@@ -13,6 +13,7 @@ named. English text is never edited. Every edit, applied or refused, is logged a
 Part of PHASE 1 (pipeline._extract_and_push): fail-closed like the extraction. When no model can answer, the run stops
 before Anki and running the lesson again resumes from the cache."""
 from __future__ import annotations
+from . import settings
 
 import json
 import re
@@ -26,7 +27,7 @@ from .extractor import ExtractionOutcome, RuleItem, _get_models
 from .gateway import make_client
 from .single_extract import _call
 
-MAX_WORDS = 3
+MAX_WORDS = settings.get("arabic_check.max_words")
 KINDS = ("misheard", "base_form")
 _LATIN = re.compile(r"[A-Za-z]")
 

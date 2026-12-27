@@ -9,6 +9,7 @@ edits are limited to tiny per-word changes, term edits to spacing/hyphens. Anyth
 that is rejected and the original text is kept.
 """
 from __future__ import annotations
+from . import settings
 
 from .languages import localize
 from .gateway import make_client, max_settings
@@ -21,7 +22,7 @@ from pydantic import BaseModel
 
 from .grounding import inflection_ok, orthography_only, term_respelling_only
 
-BATCH_SIZE = 25
+BATCH_SIZE = settings.get("proofread.batch_size")
 
 SYSTEM_PROMPT = localize("""\
 [[You are a meticulous Arabic proofreader and lexicographer reviewing flashcards for an Arabic

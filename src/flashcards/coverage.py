@@ -13,6 +13,7 @@ missing: it either became a card, or was rejected with a reason you can read. Th
 Words that follow no regular layout (so are not candidates) are untouched: they stay as extraction and the
 completeness pass found them. A course opts in with CourseProfile.candidate_rules (the decision criteria)."""
 from __future__ import annotations
+from . import settings
 
 import json
 
@@ -25,8 +26,8 @@ from .gateway import call_chain, make_client, max_settings
 from .models import REQUEST_TIMEOUT_MS
 from .termkey import terms_match
 
-BATCH = 40   # candidates per decision call
-ROUNDS = 3   # asks per step before giving up on what is still unanswered
+BATCH = settings.get("coverage.batch")   # candidates per decision call
+ROUNDS = settings.get("coverage.rounds")   # asks per step before giving up on what is still unanswered
 
 
 class Decision(BaseModel):

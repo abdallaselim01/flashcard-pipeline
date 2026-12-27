@@ -18,6 +18,7 @@ The page-level script/CSS live here (appended to review.py's) so the existing "C
 handler for the word task stays untouched.
 """
 from __future__ import annotations
+from . import settings
 
 import html as html_mod
 import json
@@ -25,7 +26,7 @@ import re
 
 from .config import LISTENER_PORT
 
-PATTERNS_PER_CYCLE = 3
+PATTERNS_PER_CYCLE = settings.get("review.patterns_per_cycle")
 
 _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"\s+")

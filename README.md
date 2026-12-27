@@ -103,6 +103,8 @@ YouTube blocks scraping from datacenter/cloud IPs. Run this on a normal resident
    only while the primary key's daily quota is closed on every model). `.env` is never committed.
 5. Set up the one-click trigger (below).
 
+Batch sizes, retries and timeouts are in `settings.json`: see [docs/configuration.md](docs/configuration.md).
+
 ## One-click trigger (bookmarklets)
 
 The listener runs silently in the background (`start_listener_silent.vbs` → `run_listener_supervised.bat`,

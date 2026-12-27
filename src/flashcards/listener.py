@@ -21,6 +21,7 @@ server -- the listener is already running in the background at all times,
 so no extra process is needed just for this.
 """
 from __future__ import annotations
+from . import settings
 
 import atexit
 import errno
@@ -70,7 +71,7 @@ EXIT_PORT_IN_USE = 98
 # lesson is actively mid-pipeline, restarts the whole process so the next
 # bookmarklet trigger picks up the change automatically.
 PACKAGE_DIR = Path(__file__).resolve().parent
-CODE_CHECK_INTERVAL_SECONDS = 10
+CODE_CHECK_INTERVAL_SECONDS = settings.get("listener.code_check_interval_seconds")
 
 # The per-lesson audit (audit.py) only exists once a run has started. This file is the trail for everything
 # before and around that: a bookmarklet press and what became of it (queued / duplicate / rejected), each worker
@@ -193,7 +194,7 @@ def _worker_loop() -> None:
             _jobs.task_done()
 
 
-RETRY_CHECK_INTERVAL_SECONDS = 60
+RETRY_CHECK_INTERVAL_SECONDS = settings.get("listener.retry_check_interval_seconds")
 
 
 def _retry_due_lessons(now: float | None = None, enqueue=None) -> int:
@@ -243,7 +244,10 @@ def _retry_loop() -> None:
 def _code_signature() -> float:
     """Latest mtime across every .py file in this package (courses/
     included), used as a cheap "has anything changed on disk" fingerprint."""
-    latest = 0.0
+    try:
+        latest = settings.SETTINGS_PATH.stat().st_mtime  # a changed setting is picked up like changed code
+    except OSError:
+        latest = 0.0
     for path in PACKAGE_DIR.rglob("*.py"):
         try:
             latest = max(latest, path.stat().st_mtime)
