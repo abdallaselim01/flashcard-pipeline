@@ -30,6 +30,8 @@ same engineering around it. The explanation language defaults to Arabic and is a
   tasks, a single-run lock, and a supervised listener that restarts itself.
 - **Tested**: a pytest suite that never reaches a model or your real deck.
 
+![The status page, shown with sample data](docs/screenshots/status.png)
+
 ## How a lesson becomes cards
 
 ```mermaid
