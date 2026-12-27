@@ -50,7 +50,7 @@ def test_unstamped_and_foreign_entries_are_never_touched(tmp_path):
     _make(tmp_path / "backups" / "notes", age_days=900)
     _make(tmp_path / "backups" / "anki_before_x.json", age_days=900, is_dir=False)
     _make(tmp_path / "backups" / "prompt_variants", age_days=900)
-    _make(tmp_path / "logs" / "tasks" / "update_ytdlp.log", age_days=900, is_dir=False)   # self-rotating, outside the rules
+    _make(tmp_path / "logs" / "tasks" / "update_libs.log", age_days=900, is_dir=False)   # self-rotating, outside the rules
     assert _doomed(tmp_path) == []
 
 

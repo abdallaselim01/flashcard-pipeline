@@ -1,7 +1,7 @@
 """Daily check, weekly update: brings every library of the project to the newest STABLE release, the safe way.
 
-yt-dlp has its own, more frequent updater (update_ytdlp.py: YouTube breaks old versions). This one looks after everything else in
-requirements.txt and its dependencies (google-genai, pydantic, requests, edge-tts, imageio-ffmpeg, curl_cffi, pytest ...).
+Two lanes. yt-dlp (YouTube breaks old versions) is upgraded on every run with no minimum age, and rolled back if it does not
+start. The rest of this description is the weekly lane: everything else in requirements.txt and its dependencies (google-genai, pydantic, requests, edge-tts, imageio-ffmpeg, curl_cffi, pytest ...).
 
 WHICH VERSION. pip picks the newest release that satisfies the ranges written in requirements.txt (those ranges stay: for example
 curl_cffi must remain in the range yt-dlp supports), never a pre-release (pip's default), and only a release that is at least
@@ -44,6 +44,7 @@ import json
 import re
 import subprocess
 from datetime import datetime, timedelta
+from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -232,8 +233,72 @@ def restart_listener() -> None:
     run(["powershell", "-NoProfile", "-Command", script], 60)
 
 
+# ---------------------------------------------------------------- the urgent lane: yt-dlp
+# YouTube changes often, and an old yt-dlp is the usual reason a download or a caption fetch suddenly fails: these two are
+# brought up on every run, with no minimum age. transcript.py runs yt-dlp as a command, so the listener needs no restart.
+URGENT = ("yt-dlp", "yt-dlp-ejs")
+
+
+def _installed_version(runner) -> str:
+    return runner([python_exe(), "-c", "import importlib.metadata as m; print(m.version('yt-dlp'))"], **_QUIET).stdout.strip()
+
+
+def upgrade_urgent(runner=subprocess.run):
+    """(version before, version after, the pip process)."""
+    before = _installed_version(runner)
+    done = runner([python_exe(), "-m", "pip", "install", "--upgrade", *URGENT], **_QUIET)
+    return before, _installed_version(runner), done
+
+
+def works(runner=subprocess.run) -> bool:
+    """Does the installed yt-dlp start at all? Imports it with its YouTube extractor (the part every release can break at
+    import time) and asks it for its version, as transcript.py calls it. Makes no request to YouTube."""
+    probe = runner([python_exe(), "-B", "-c", "import yt_dlp; from yt_dlp.extractor import youtube; print(yt_dlp.version.__version__)"], **_QUIET)
+    cli = runner([python_exe(), "-B", "-m", "yt_dlp", "--version"], **_QUIET)
+    return probe.returncode == 0 and cli.returncode == 0 and bool(cli.stdout.strip())
+
+
+def roll_back_urgent(before: str, runner=subprocess.run, ejs_before: str = "") -> bool:
+    """Puts the previous yt-dlp back; True when it works again."""
+    pins = [f"yt-dlp=={before}"] + ([f"yt-dlp-ejs=={ejs_before}"] if ejs_before else [])
+    runner([python_exe(), "-m", "pip", "install", *pins], **_QUIET)
+    return works(runner)
+
+
+def update_urgent() -> int:
+    ejs_before = metadata.version("yt-dlp-ejs")
+    before, after, done = upgrade_urgent()
+    if done.returncode != 0:
+        tail = (done.stderr or done.stdout or "").strip().splitlines()[-3:]
+        print("pip could not upgrade yt-dlp:\n" + "\n".join(tail))
+        send_toast("yt-dlp update FAILED", "pip could not upgrade yt-dlp, see logs/tasks/update_libs.log.", ok=False, log=print)
+        return 1
+    if after == before:
+        print(f"yt-dlp is up to date ({after}).")
+        return 0
+    if not works():
+        # a release that does not even start would break every lesson until someone notices: undo it now
+        restored = before and roll_back_urgent(before, ejs_before=ejs_before)
+        message = f"yt-dlp {after} does not start; " + (
+            f"rolled back to {before}." if restored else f"ROLL-BACK TO {before} FAILED -- run: python -m pip install yt-dlp=={before}")
+        print(message)
+        send_toast("yt-dlp update rejected", message, ok=False, log=print)
+        return 1
+    if write_lock(lock_lines(installed())):
+        commit_lock(f"yt-dlp {after}")
+    message = f"yt-dlp updated {before} -> {after} (checked: it starts). To undo: python -m pip install yt-dlp=={before}"
+    print(message)
+    send_toast("yt-dlp updated", message, ok=True, log=print)
+    return 0
+
+
 # ---------------------------------------------------------------- the whole run
 def main(now: datetime | None = None) -> int:
+    urgent = update_urgent()
+    return update_libraries(now) or urgent
+
+
+def update_libraries(now: datetime | None = None) -> int:
     now = now or datetime.now()
     state = read_state()
     if not due(state, now):

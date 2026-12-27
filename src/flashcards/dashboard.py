@@ -79,7 +79,7 @@ STAGES = [("Transcribe", ("load from archive", "fetch", "transcribe")), ("Extrac
           ("Sync", ("sync",))]
 TASK_NAMES = {"FlashcardCycleReviewReminder": "Review reminder", "FlashcardProcessVoiceNotes": "Voice notes",
               "FlashcardWeeklyVoicePrompt": "Weekly exercise", "FlashcardDeckHealthCheck": "Deck health check",
-              "FlashcardScheduledBackup": "Backup", "FlashcardUpdateYtDlp": "yt-dlp update",
+              "FlashcardScheduledBackup": "Backup",
               "FlashcardUpdateLibs": "Library update", "FlashcardTaskWatch": "Task watcher",
               "FlashcardListenerGuard": "Listener guard"}
 

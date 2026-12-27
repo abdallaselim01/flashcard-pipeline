@@ -154,13 +154,13 @@ audio: devices with a voice would read the raw markup aloud.
 
 `python scripts/register_tasks.py` creates every Windows Scheduled Task from the table in
 `src/flashcards/tasks.py`: cycle-review reminder, voice-note processing, weekly voice prompt, weekly backup,
-yt-dlp update, library update (checked daily; stable releases at least 3 days old; rolled back when the tests fail), deck health check (repairs, then toasts only if something is left), listener guard, and a
+library update (yt-dlp on every run; the rest weekly, stable releases at least 3 days old; rolled back when the tests fail), deck health check (repairs, then toasts only if something is left), listener guard, and a
 watcher that toasts when any task is missing, overdue or failed.
 
 ## Safety, retention, tests
 
 - **One run at a time** (`runlock.py`): a lesson, the health check's self-repair, `--apply` scripts and the
-  yt-dlp update hold one OS file lock (`data/.run.lock`).
+  library update hold one OS file lock (`data/.run.lock`).
 - **Backups are verified**: the collection is copied, made self-contained and must pass `quick_check`.
 - **Retention** (`retention.py`): rotated weekly backups, code snapshots, operation backups, run logs, audit
   reports and unservable cached model answers; everything else goes to the Recycle Bin, never a permanent delete.

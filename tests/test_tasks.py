@@ -1,4 +1,4 @@
-"""tasks.py, register_tasks.py, task_watch.py, update_ytdlp.py: the scheduled-task table, its registration commands, the watch's
+"""tasks.py, register_tasks.py, task_watch.py, the yt-dlp lane of update_libs.py: the scheduled-task table, its registration commands, the watch's
 verdicts and the yt-dlp update."""
 import importlib.util
 from datetime import datetime
@@ -46,7 +46,7 @@ def test_a_failed_a_missing_and_an_overdue_task_are_each_named():
 def test_exit_code_1_is_fine_where_a_task_reports_its_own_findings_and_not_run_yet_is_no_failure():
     infos = _healthy()
     infos["FlashcardDeckHealthCheck"]["result"] = 1
-    infos["FlashcardUpdateYtDlp"] = {"last_run": None, "result": NOT_RUN_YET}
+    infos["FlashcardUpdateLibs"] = {"last_run": None, "result": NOT_RUN_YET}
     assert problems(infos, NOW) == []
 
 
@@ -83,10 +83,10 @@ def test_a_guard_that_failed_is_named_by_the_watch():
 
 
 def test_the_ytdlp_update_reports_both_versions_and_whether_pip_worked():
-    update = _script("update_ytdlp")
+    update = _script("update_libs")
     answers = iter([SimpleNamespace(stdout="2026.8.19\n", returncode=0), SimpleNamespace(stdout="", returncode=0),
                     SimpleNamespace(stdout="2026.11.10\n", returncode=0)])
-    before, after, done = update.update(run=lambda *a, **k: next(answers))
+    before, after, done = update.upgrade_urgent(runner=lambda *a, **k: next(answers))
     assert (before, after, done.returncode) == ("2026.8.19", "2026.11.10", 0)
 
 def _runner(answers):
@@ -100,26 +100,26 @@ def _runner(answers):
 
 
 def test_a_ytdlp_that_imports_and_answers_version_is_accepted():
-    update = _script("update_ytdlp")
+    update = _script("update_libs")
     ok = SimpleNamespace(stdout="2026.11.20\n", returncode=0)
     run, calls = _runner(iter([ok, ok]))
-    assert update.works(run=run) is True
+    assert update.works(runner=run) is True
     assert any("yt_dlp" in " ".join(map(str, c)) for c in calls)
 
 
 def test_a_ytdlp_that_fails_to_import_or_to_answer_is_rejected():
-    update = _script("update_ytdlp")
+    update = _script("update_libs")
     ok, bad = SimpleNamespace(stdout="1\n", returncode=0), SimpleNamespace(stdout="", returncode=1)
-    assert update.works(run=_runner(iter([bad, ok]))[0]) is False        # import fails
-    assert update.works(run=_runner(iter([ok, bad]))[0]) is False        # --version fails
-    assert update.works(run=_runner(iter([ok, SimpleNamespace(stdout="  \n", returncode=0)]))[0]) is False   # answers nothing
+    assert update.works(runner=_runner(iter([bad, ok]))[0]) is False        # import fails
+    assert update.works(runner=_runner(iter([ok, bad]))[0]) is False        # --version fails
+    assert update.works(runner=_runner(iter([ok, SimpleNamespace(stdout="  \n", returncode=0)]))[0]) is False   # answers nothing
 
 
 def test_rolling_back_reinstalls_the_old_version_and_reports_whether_it_works_again():
-    update = _script("update_ytdlp")
+    update = _script("update_libs")
     ok = SimpleNamespace(stdout="2026.8.19\n", returncode=0)
     run, calls = _runner(iter([SimpleNamespace(stdout="", returncode=0), ok, ok]))   # pip install, then the two checks
-    assert update.roll_back("2026.8.19", run=run) is True
+    assert update.roll_back_urgent("2026.8.19", runner=run) is True
     assert "yt-dlp==2026.8.19" in calls[0]
 
 def test_pip_is_installed_and_declared_because_the_ytdlp_update_runs_it():

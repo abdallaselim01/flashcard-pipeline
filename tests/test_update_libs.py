@@ -38,6 +38,7 @@ def test_a_check_is_due_only_when_the_last_success_is_old_enough():
 
 
 def _wire(update, monkeypatch, tmp_path, *, state, wanted, checks_result, pip_code=0, runtime=()):
+    monkeypatch.setattr(update, "update_urgent", lambda: 0)
     saved, calls = {}, []
     monkeypatch.setattr(update, "BACKUPS", tmp_path)
     monkeypatch.setattr(update, "read_state", lambda: dict(state))
