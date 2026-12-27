@@ -41,8 +41,8 @@ Your job:
    used somewhere in their text (match loosely -- an inflected form like \
    "bought" counts as using "buy").
 3. `missing_words`: the target words/expressions they did NOT use.
-4. `feedback`: 1-3 short, encouraging sentences in colloquial \
-   {spoken} [[(عامية راقية)||(natural, polished)]] pointing out the MOST IMPORTANT pattern in \
+4. `feedback`: 1-3 short, encouraging sentences in <<{dialect} ||>>colloquial \
+   {explain} ({register}) pointing out the MOST IMPORTANT pattern in \
    their mistakes (if any) -- not a line-by-line list, just the one or two \
    things most worth them noticing. If there were no real mistakes, say so \
    warmly instead of inventing something to fix. Keep {target} technical \
@@ -66,8 +66,8 @@ Your job:
    don't rewrite into a different style.
 3. `used_words`: which target words/expressions they actually used.
 4. `missing_words`: which they did not use.
-5. `feedback`: 2-4 short, encouraging sentences in colloquial \
-   {spoken} [[(عامية راقية)||(natural, polished)]] on pronunciation/fluency/grammar patterns \
+5. `feedback`: 2-4 short, encouraging sentences in <<{dialect} ||>>colloquial \
+   {explain} ({register}) on pronunciation/fluency/grammar patterns \
    worth their attention -- pick the most useful few things, not an \
    exhaustive list. Keep {target} technical terms in {target} within the \
    {explain} text.
@@ -90,7 +90,7 @@ Your job:
    it and forms it correctly (right auxiliary, right verb form, right structure). false if any \
    attempted sentence uses a different structure, or the pattern itself is formed wrongly. Slips \
    unrelated to the pattern (articles, spelling, prepositions) do not count against it.
-3. `feedback`: 1-3 short, encouraging sentences in colloquial {spoken}: \
+3. `feedback`: 1-3 short, encouraging sentences in <<{dialect} ||>>colloquial {explain}<< ({register})||>>: \
    say plainly whether the pattern was applied, and point at the single most useful correction. If \
    they nailed it, say so warmly instead of inventing something to fix. Keep {target} grammar terms \
    and the learner's own words in {target} inside the {explain} text.

@@ -35,6 +35,7 @@ from . import lesson_audio, recall
 from .coverage import apply_coverage
 from .extractor import COMPLETENESS_ROUNDS, extract_items, verify_items, verify_vocab_completeness
 from .meaning_repair import order_by_transcript
+from . import dashboard
 from .gateway import QuotaExhausted
 from .models import get_chain, has_open_key
 from .proofread import proofread_items
@@ -100,6 +101,7 @@ class _RunLogger:
         records how long that specific stage took, not just total elapsed."""
         now = time.monotonic()
         self._write_raw(f"    (stage '{stage_name}' took {now - self._stage_t0:.1f}s)")
+        dashboard.stage(stage_name)
         audit.event("stage_done", stage=stage_name, seconds=round(now - self._stage_t0, 1))
         self._stage_t0 = now
 

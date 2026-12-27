@@ -32,7 +32,7 @@ selection.
 from __future__ import annotations
 
 from .languages import localize
-from .gateway import QuotaExhausted, make_client
+from .gateway import QuotaExhausted, make_client, max_settings
 from .models import REQUEST_TIMEOUT_MS, active_key
 
 import json
@@ -189,6 +189,7 @@ def _call(client, models, system_prompt, contents, log):
             config=types.GenerateContentConfig(
                 system_instruction=system_prompt, response_mime_type="application/json",
                 response_schema=RepairResult, temperature=0.0,
+                **max_settings(),
                 http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS)))
         parsed = resp.parsed
         if parsed is None:

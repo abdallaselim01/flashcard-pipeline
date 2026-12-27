@@ -25,10 +25,10 @@ from .languages import localize
 from .taught import COMPARISON_HEAD, COMPARISON_TAIL, NOT_ENTRY_FUNCTION, STORY_ATTENTION
 from . import audit
 from .gateway import call_chain, make_client, max_settings
+from .models import REQUEST_TIMEOUT_MS
 from .termkey import covered_by
 
-REQUEST_TIMEOUT_MS = 240_000   # a call at thinking_level=high thinks longer than the 120 s this had
-DEADLINE_SECONDS = 360         # how long an outage is waited out before the check is skipped
+DEADLINE_SECONDS = REQUEST_TIMEOUT_MS // 1000 + 120         # how long an outage is waited out before the check is skipped
 
 RECALL_SYSTEM = localize("""This is the transcript of one lesson from an {target}-vocabulary course, followed by the list of cards made from it, each marked (word) or (comparison). The instructor speaks {spoken} and teaches {target}. A lesson runs in this order: Vocabulary, Story, Deep Dive (grammar), Fine Line (differences between similar words, ending with an idiom), then Bear With Me (practice; ignore it).
 

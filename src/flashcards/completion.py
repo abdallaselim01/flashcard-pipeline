@@ -30,11 +30,11 @@ from . import audit, recall
 from .extractor import _get_models
 from .gateway import call_chain, make_client, max_settings
 from .languages import SCRIPT_RE
+from .models import REQUEST_TIMEOUT_MS
 from .single_extract import SYSTEM, Word, to_outcome
 from .termkey import covered_by, terms_match
 
-REQUEST_TIMEOUT_MS = 240_000
-DEADLINE_SECONDS = 300       # how long an outage is waited out before the pass is skipped
+DEADLINE_SECONDS = REQUEST_TIMEOUT_MS // 1000 + 60       # how long an outage is waited out before the pass is skipped
 
 COMPLETION_ADDENDUM = """
 

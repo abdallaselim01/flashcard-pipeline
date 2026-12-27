@@ -28,7 +28,7 @@ from .courses import CourseProfile
 from .grounding import contains_phrase, ground_items, ground_teacher_examples, normalize, strip_gloss_echo_items
 from .languages import EXPLANATION_LANGUAGE, IS_ARABIC
 from .meaning_repair import repair_and_filter
-from .gateway import call_chain, evict, make_client  # noqa: F401  (call_chain is re-exported: the model-chain primitive is gateway.call_chain)
+from .gateway import call_chain, evict, make_client, max_settings  # noqa: F401  (call_chain is re-exported: the model-chain primitive is gateway.call_chain)
 from .models import REQUEST_TIMEOUT_MS, active_key, get_chain, note_failure
 
 # Substrings (checked case-insensitively) that mark an error as a *temporary*
@@ -244,6 +244,7 @@ def extract_items(
             response_mime_type="application/json",
             response_schema=ExtractionResult,
             temperature=0.2,
+            **max_settings(),
             http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS),
         )
         response = client.models.generate_content(model=model_name, contents=contents, config=config)
@@ -349,6 +350,7 @@ If you find nothing missing, return an empty list for `missing_items`."""
                 response_mime_type="application/json",
                 response_schema=MissingVocabResult,
                 temperature=0.1,
+                **max_settings(),
                 http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS),
             ),
         )

@@ -28,11 +28,9 @@ def get(srv, path):
         return e.code, e.headers.get("Content-Type"), e.read().decode("utf-8")
 
 
-def test_the_page_is_the_status_text_escaped_inside_html_that_reloads_itself():
-    with patch.object(status, "text", return_value="Course x <b>&</b>\n  Listener: answers"):
-        html = status.page(get_course(DEFAULT_COURSE_ID))
-    assert "Course x &lt;b&gt;&amp;&lt;/b&gt;" in html and "<b>" not in html
-    assert 'http-equiv="refresh" content="30"' in html and html.startswith("<!doctype html>")
+def test_the_page_reads_live_data_and_escapes_it():
+    html = status.page(get_course(DEFAULT_COURSE_ID))
+    assert html.startswith("<!doctype html>") and "/status/data" in html and "/status/stream" in html and "innerHTML" not in html
 
 
 def test_the_text_is_what_the_terminal_command_prints():
@@ -43,11 +41,13 @@ def test_the_text_is_what_the_terminal_command_prints():
     assert printed == ["THE PICTURE"]
 
 
-def test_status_is_served_as_html_and_asks_for_the_requested_course(server):
-    with patch.object(status, "text", return_value="Course picture") as text:
-        code, ctype, body = get(server, "/status")
-    assert code == 200 and ctype.startswith("text/html") and "Course picture" in body
-    assert text.call_args.args[0].id == DEFAULT_COURSE_ID
+def test_status_and_its_data_are_served(server):
+    code, ctype, _ = get(server, "/status")
+    assert code == 200 and ctype.startswith("text/html")
+    with patch("flashcards.dashboard.data", return_value={"step": None}) as data:
+        code, ctype, body = get(server, "/status/data")
+    assert code == 200 and ctype.startswith("application/json") and '"step": null' in body
+    assert data.call_args.args[0].id == DEFAULT_COURSE_ID
 
 
 def test_an_unknown_course_is_a_404_not_a_crash(server):
@@ -60,3 +60,18 @@ def test_the_status_page_still_refuses_a_foreign_host(server):
     with pytest.raises(urllib.error.HTTPError) as err:
         urllib.request.urlopen(req, timeout=10)
     assert err.value.code == 403
+
+def test_history_and_warnings_come_from_the_run_logs(tmp_path, monkeypatch):
+    from flashcards import monitor
+    folder = tmp_path / "c"
+    (folder / "20260101_100000_audit").mkdir(parents=True)
+    (folder / "20260101_100000.log").write_text(
+        "course=c url=https://www.youtube.com/watch?v=abcdefghijk\n[+   1.0s]   \u26a0 Sync did not complete.\n"
+        "=== run finished: ok (added 1, skipped 0) (total 5.0s) ===\n", encoding="utf-8")
+    (folder / "20260101_100000_audit" / "events.jsonl").write_text(
+        '{"t": 1, "event": "attempt_end", "ok": false, "error": "503 UNAVAILABLE"}\n{"t": 2, "event": "attempt_end", "ok": true}\n', encoding="utf-8")
+    monkeypatch.setattr(monitor, "LOGS_DIR", tmp_path)
+    runs = monitor._runs("c")
+    history = monitor._history("abcdefghijk", runs, False)
+    assert history["attempt_counts"] == {"busy": 1, "ok": 1}
+    assert monitor.explain_warning(runs[0]["warnings"][0])["level"] == "attention"

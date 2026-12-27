@@ -67,7 +67,7 @@ def main() -> int:
         vid = order[n - 1].video_id
         log(f"[L{n}] replaying {vid} ...")
         proc = subprocess.run([sys.executable, "-u", "-m", "flashcards.cli", "replay", vid, course_id],
-                              cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+                              cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")  # no overall limit: every model call has its own
         output = (proc.stdout or "") + (proc.stderr or "")
         (ROOT / "logs" / f"replay_L{n}_{stamp}.txt").write_text(output, encoding="utf-8")
         counts = added_and_skipped(output)

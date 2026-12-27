@@ -36,14 +36,14 @@ from google.genai import types
 
 from .languages import localize
 from .extractor import _call_with_retry, _is_transient_error, _upload_and_wait
-from .gateway import max_settings, settings_signature
+from .gateway import generate_until_complete, max_settings, settings_signature
 from .models import REQUEST_TIMEOUT_MS, active_key, get_chain
 
 TRANSCRIBE_PROMPT = localize("""\
 You are a meticulous, literal transcriber. Transcribe the attached audio EXACTLY as spoken, in \
 the order it is spoken, from the first word to the last.
 
-The speaker is a teacher who teaches {target} in {spoken} and switches between \
+The speaker is <<an {dialect}||a>> teacher who teaches {target} in {spoken} and switches between \
 the two languages constantly.
 
 STRICT RULES
@@ -52,12 +52,12 @@ paraphrase, explain, correct the speaker, or add anything he did not say. If he 
 in {explain}, write ONLY that {explain} sentence -- do NOT add an {target} version of it. If he says a \
 sentence in {target}, write ONLY that {target} sentence -- do NOT add an {explain} version of it. \
 (His own translations, when he says them aloud, are transcribed like everything else.)
-[[2. SCRIPT. Arabic speech is written in Arabic script, keeping his colloquial wording \
+[[2. SCRIPT. Arabic speech is written in Arabic script, keeping his <<{dialect}-||>>colloquial wording \
 exactly as spoken (do not convert it to formal Arabic). {target} speech is written in Latin \
 script with correct standard {target} spelling and punctuation. A single {target} word or \
 expression spoken inside an Arabic sentence stays in Latin script inside that sentence \
 (e.g. "كلمة shovel يعني جاروف").
-3. SPELLING. Spell Arabic words in their standard spelling (hamzas, taa marbuta, long vowels). Colloquial speech pronounces some letters differently from how they are written: for example ق is pronounced as a glottal stop, so قلب sounds like ألب and قهوة sounds like أهوة. Write the word with the letter it is spelled with (قلب, not ألب); the word itself is what you heard, and only its spelling is judged from the context. This concerns only the letters of each word: the word stays as he says it, in its established colloquial spelling (دلوقتي, ده, تلاتة, كتير).
+3. SPELLING. Spell Arabic words in their standard spelling (hamzas, taa marbuta, long vowels). <<{dialect}||Colloquial>> speech pronounces some letters differently from how they are written: for example ق is pronounced as a glottal stop, so قلب sounds like ألب and قهوة sounds like أهوة. Write the word with the letter it is spelled with (قلب, not ألب); the word itself is what you heard, and only its spelling is judged from the context. This concerns only the letters of each word: the word stays as he says it, in its established colloquial spelling (دلوقتي, ده, تلاتة, كتير).
 ||2. SCRIPT. {explain} speech is written in its usual script, keeping his colloquial wording exactly as spoken (do not \
 make it more formal). {target} speech is written in Latin script with correct standard {target} spelling and punctuation. A \
 single {target} word or expression spoken inside an {explain} sentence stays as {target} inside that sentence.
@@ -194,13 +194,11 @@ def _finish_reason(response) -> str:
 
 
 def _generate(client, model: str, audio_file, lesson_title: str, log) -> str:
-    # Deliberately NO `temperature` and NO `max_output_tokens`. Verified by probing the real lesson:
-    # with max_output_tokens=65536 the strong models spend their thinking budget and return nothing
-    # (finish_reason=MALFORMED_RESPONSE, empty text), and pinning temperature to 0 risks repetition
-    # loops on a long transcription. The same request without them returns the full transcript.
-    # Determinism is not needed: check_transcript() decides whether a result is acceptable.
+    # No `temperature`: pinning it to 0 risks repetition loops on a long transcription; check_transcript() decides
+    # whether a result is acceptable. An answer cut off by the output limit is handled by generate_until_complete().
     response = _call_with_retry(
-        lambda: client.models.generate_content(
+        lambda: generate_until_complete(
+            client.models.generate_content,
             model=model,
             contents=[audio_file, f"Transcribe this lesson's audio now. (Lesson title, for context only: {lesson_title})"],
             config=types.GenerateContentConfig(

@@ -7,8 +7,8 @@ from flashcards import models
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_the_limit_is_300_seconds():
-    assert models.REQUEST_TIMEOUT_MS == 300_000
+def test_the_limit_is_20_minutes():
+    assert models.REQUEST_TIMEOUT_MS == 1_200_000
 
 
 def test_no_model_call_hardcodes_its_own_timeout():

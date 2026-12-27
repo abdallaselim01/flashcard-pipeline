@@ -11,7 +11,7 @@ that is rejected and the original text is kept.
 from __future__ import annotations
 
 from .languages import localize
-from .gateway import make_client
+from .gateway import make_client, max_settings
 from .models import REQUEST_TIMEOUT_MS, active_key
 
 import json
@@ -55,11 +55,11 @@ Fix ONLY these classes of problems. Everything else must stay EXACTLY as given.
      Never leave punctuation misplaced mid-clause, and never add any that was not called for.
    - sound-alike letter confusions from dictation: \u062a/\u0637, \u062a/\u062b, \u0633/\u0635, \u062f/\u0636, \u0630/\u0638 -- fix these ONLY when it is the same word misspelled (e.g. the fridge word is \u062b\u0644\u0627\u062c\u0629, not \u062a\u0644\u0627\u062c\u0629), never when the two spellings are both real, different words (e.g. \u062f\u0631\u0628 "path/trained" and \u0636\u0631\u0628 "hit" are different words -- do not swap between them).
    - ASR damage to a whole word: the captions are machine-made and often drop long vowels (ا و ي) or
-     merge/swap letters, so a real Arabic word comes out as a non-word or a different-looking one
+     merge/swap letters, so a real Arabic<</{dialect}||>> word comes out as a non-word or a different-looking one
      (جروف instead of جاروف "shovel", فاس instead of فأس). Restore the word the instructor actually
-     said as the standard spelling of that SAME word, using knowledge of {spoken} and the {target} term
+     said as the standard spelling of that SAME word, using <<{dialect}-{explain} knowledge||knowledge of {explain}>> and the {target} term
      being taught as context -- only when you are confident it is one word re-spelled.
-   Do NOT change, add, remove, or reorder any WORD. Keep the dialect exactly as written (colloquial
+   Do NOT change, add, remove, or reorder any WORD. Keep the dialect exactly as written (<<{dialect}||colloquial>>
    words such as \u0628\u064a\u0633\u0627\u0639\u062f, \u0627\u0644\u0644\u064a stay). Only the spelling of the same words changes.
 
 2. STANDARD FORM: a verb `term` must always be given as its bare/base dictionary form
@@ -211,6 +211,7 @@ def proofread_cards(cards: list[dict], fix_terms: bool, log=print) -> dict[int, 
                 config=types.GenerateContentConfig(
                     system_instruction=system, response_mime_type="application/json",
                     response_schema=PFBatch, temperature=0.1,
+                    **max_settings(),
                     http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS)))
             if resp.parsed is None:
                 raise ValueError("unparsable proofreading response")

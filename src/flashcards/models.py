@@ -60,8 +60,9 @@ MIN_COOLDOWN_SECONDS = 5   # a 429 that states "0s" must still keep the pair clo
 # error such as 503 -- ends the wait at once, and the chain moves on. Measured over every audited attempt (Nov 2026, thinking_level=high
 # included): the slowest successful call took 244 s (gemini-3.8-flash; gemini-3.6-flash 94 s), while a call that hangs
 # waits for nothing -- 10 minutes of it per stage in one run. The old 120 s cut off answers that were about to arrive,
-# so the limit is 5 minutes.
-REQUEST_TIMEOUT_MS = 300_000
+# so the limit was 5 minutes.
+# 26 Dec 2026: thinking_level XHIGH thinks much longer, so the limit is 20 minutes.
+REQUEST_TIMEOUT_MS = 1_200_000
 
 _MODEL_IN_ERROR = re.compile(r"'model': '([^']+)'")
 _RETRY_DELAY = re.compile(r"retryDelay['\"]?:\s*['\"](\d+(?:\.\d+)?)s")

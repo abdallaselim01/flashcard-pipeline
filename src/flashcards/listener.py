@@ -51,6 +51,7 @@ from .transcript import extract_video_id
 from .notify import send_toast
 from .courses import DEFAULT_COURSE_ID, get_course
 from .production import correct_writing, correct_pattern_writing
+from . import dashboard
 from . import review_state
 
 PORT = LISTENER_PORT
@@ -169,6 +170,7 @@ def _worker_loop() -> None:
             print(f"\n{'=' * 60}")
             print(f"Triggered via bookmarklet: {url} [course={course_id}]")
             _ev("run_start", url=url, course=course_id)
+            dashboard.start(url)
             print("=" * 60)
             incomplete_run = False
             try:
@@ -180,9 +182,11 @@ def _worker_loop() -> None:
                 ok, message = False, f"Unexpected error: {e}"
             print(f"\n[{'OK' if ok else 'FAILED'}] {message}\n")
             _ev("run_end", url=url, course=course_id, ok=ok, message=str(message)[:300])
+            dashboard.finished(ok, message)
             title = "Flashcard pipeline: FAILED" if not ok else ("Flashcard pipeline: done, INCOMPLETE" if incomplete_run else "Flashcard pipeline: done")
             send_toast(title, message, ok=ok, log=print)
         finally:
+            dashboard.end()
             with _active_runs_lock:
                 _active_runs -= 1
                 _pending.discard(_job_key(url, course_id))
@@ -380,6 +384,35 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/status":                       # a read-only page for the browser: where the course stands
             self._send_status_page((parse_qs(parsed.query).get("course") or [DEFAULT_COURSE_ID])[0])
+            return
+        if parsed.path == "/status/data":
+            try:
+                course = get_course((parse_qs(parsed.query).get("course") or [DEFAULT_COURSE_ID])[0])
+            except ValueError:
+                self._send(404, "unknown course")
+                return
+            self._send(200, json.dumps(dashboard.data(course), ensure_ascii=False), content_type="application/json; charset=utf-8")
+            return
+        if parsed.path == "/status/stream":                # live push (Server-Sent Events) for the status page
+            try:
+                course = get_course((parse_qs(parsed.query).get("course") or [DEFAULT_COURSE_ID])[0])
+            except ValueError:
+                self._send(404, "unknown course")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            from .monitor import stream_events
+
+            def write(chunk: bytes) -> None:
+                self.wfile.write(chunk)
+                self.wfile.flush()
+
+            try:
+                stream_events(write, course)
+            except OSError:                                 # the page was closed
+                pass
             return
         if parsed.path != "/process":
             self._send(404, "not found")

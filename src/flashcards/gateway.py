@@ -49,7 +49,7 @@ QUOTA, OVERLOADED, BAD_OUTPUT = "quota", "overloaded", "bad_output"
 RATE_LIMIT_MAX_WAIT_SECONDS = 90          # a limit that reopens within this is waited out; a longer one is the daily cap
 OVERLOAD_PAUSE_SECONDS = 2.0              # + up to 2 s of jitter, between two passes of an overloaded chain
 OVERLOAD_DEADLINE_SECONDS = 3 * 3600      # an outage longer than this is reported, not waited for forever
-MAX_PASS_SECONDS = 15 * 60                # one pass over the chain never honestly takes longer (a call times out in 5 min at most): a pass that
+MAX_PASS_SECONDS = 25 * 60                # one pass over the chain never honestly takes longer (a call times out in 20 min at most): a pass that
                                           # lasted longer means the computer was asleep, and sleep is not an outage of the models
 BAD_OUTPUT_PASSES = 3
 
@@ -270,7 +270,8 @@ class _Models:
                     return hit
             except (OSError, ValueError, KeyError):
                 pass
-        response = _real_client().models.generate_content(model=model, contents=contents, config=config, **kwargs)
+        response = generate_until_complete(_real_client().models.generate_content, model=model, contents=contents,
+                                           config=config, **kwargs)
         _answered_by.set(model)
         if path is not None:
             text = getattr(response, "text", None)
@@ -302,9 +303,75 @@ MAX_OUTPUT_TOKENS = 65_536   # the output limit of gemini-4-helium (the same as 
 
 
 def max_settings() -> dict:
-    """The quality settings of every Gemini call, all at their maximum: thinking_level HIGH (the default is medium) and
-    the full output limit. Temperature, top_p and top_k are absent on purpose: Gemini 3.6+ ignores them. Use as
-    GenerateContentConfig(..., **max_settings())."""
+    """The quality settings of every Gemini call, all at their maximum: thinking_level XHIGH and the full output limit.
+    Temperature, top_p and top_k are absent on purpose: Gemini 3.6+ ignores them. Use as
+    GenerateContentConfig(..., **max_settings()). A call that runs out of output tokens is handled by
+    generate_until_complete()."""
     from google.genai import types
-    return {"thinking_config": types.ThinkingConfig(thinking_level=types.ThinkingLevel.HIGH),
+    return {"thinking_config": types.ThinkingConfig(thinking_level=types.ThinkingLevel.XHIGH),
             "max_output_tokens": MAX_OUTPUT_TOKENS}
+
+
+# ---- the output-limit ladder: XHIGH, XHIGH, then HIGH until an answer is complete (the owner's design, 26 Dec 2026) ----
+
+XHIGH_ATTEMPTS = 2
+_truncated: dict[str, int] = {}   # request -> attempts that ran out of output tokens; kept across 429 / 503 retries
+
+
+def _hit_output_limit(response) -> bool:
+    """True when the output limit was spent without a complete answer."""
+    try:
+        finish = response.candidates[0].finish_reason
+        reason = getattr(finish, "name", str(finish))
+        if reason == "MAX_TOKENS":
+            return True
+        if reason != "MALFORMED_RESPONSE":
+            return False
+        usage = response.usage_metadata
+        spent = (usage.thoughts_token_count or 0) + (usage.candidates_token_count or 0)
+        return spent >= MAX_OUTPUT_TOKENS - 1024
+    except (AttributeError, IndexError, TypeError):
+        return False
+
+
+def _request_key(model, contents, config) -> str:
+    """Identifies one request. An uploaded file is left out (a new upload gets a new name); the text around it stays."""
+    parts = contents if isinstance(contents, list) else [contents]
+    text = [str(model), str(getattr(config, "system_instruction", None) or "")] + [p for p in parts if isinstance(p, str)]
+    return hashlib.sha256("\x00".join(text).encode("utf-8")).hexdigest()
+
+
+def generate_until_complete(generate, *, model, contents, config=None, **kwargs):
+    """generate(model=..., contents=..., config=...) at XHIGH; an answer cut off by the output limit is thrown away and
+    asked again: XHIGH_ATTEMPTS times in all at XHIGH, then at HIGH for as long as it takes. Every other failure
+    propagates unchanged to the caller's own handling."""
+    from google.genai import types
+    key = _request_key(model, contents, config)
+    while True:
+        cut = _truncated.get(key, 0)
+        level = types.ThinkingLevel.XHIGH if cut < XHIGH_ATTEMPTS else types.ThinkingLevel.HIGH
+        update = {"thinking_config": types.ThinkingConfig(thinking_level=level), "max_output_tokens": MAX_OUTPUT_TOKENS}
+        if config is None:
+            used = types.GenerateContentConfig(**update)
+        else:
+            used = config.model_copy(update=update) if hasattr(config, "model_copy") else config
+        from . import dashboard
+        dashboard.call_started(model, level.name, current_key())
+        try:
+            response = generate(model=model, contents=contents, config=used, **kwargs)
+        except Exception as e:
+            kind = classify(e)
+            if kind == OVERLOADED:
+                kind = "busy" if "503" in str(e) else "timeout"
+            dashboard.call_done("error" if kind == BAD_OUTPUT else kind, str(e))
+            raise
+        cut_off = _hit_output_limit(response)
+        dashboard.call_done("cut" if cut_off else "ok")
+        if not cut_off:
+            _truncated.pop(key, None)
+            return response
+        _truncated[key] = cut + 1
+        following = "XHIGH" if cut + 1 < XHIGH_ATTEMPTS else "HIGH"
+        print(f"    \u26a0 {model} used up the output limit at {level.name} (attempt {cut + 1}); asking again at {following}")
+        from . import audit
+        audit.event("output_limit_retry", model=model, level=level.name, attempt=cut + 1, next_level=following)

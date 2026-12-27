@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from .candidates import Candidate, enumerate_candidates
 from .extractor import MissingVocabResult, VocabItem, _get_models
-from .gateway import call_chain, make_client
+from .gateway import call_chain, make_client, max_settings
 from .models import REQUEST_TIMEOUT_MS
 from .termkey import terms_match
 
@@ -61,6 +61,7 @@ def _generate(course, system_prompt, contents, schema, temperature, log, label):
             config=types.GenerateContentConfig(
                 system_instruction=system_prompt, response_mime_type="application/json",
                 response_schema=schema, temperature=temperature,
+                **max_settings(),
                 http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS)))
         return response.parsed or schema.model_validate(json.loads(response.text))
 

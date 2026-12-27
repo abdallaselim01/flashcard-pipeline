@@ -45,6 +45,7 @@ from flashcards.config import load_env  # noqa: E402
 load_env()
 
 from google import genai  # noqa: E402
+from flashcards.gateway import max_settings  # noqa: E402
 from flashcards.models import REQUEST_TIMEOUT_MS, active_key  # noqa: E402
 from google.genai import types  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
@@ -143,6 +144,7 @@ def ask_model(client, models, transcript: str, payload: list[dict]) -> AuditResu
                     config=types.GenerateContentConfig(
                         system_instruction=AUDIT_PROMPT, response_mime_type="application/json",
                         response_schema=AuditResult, temperature=0.1,
+                        **max_settings(),
                         http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS)),
                 ), log=log)
             if resp.parsed is not None:

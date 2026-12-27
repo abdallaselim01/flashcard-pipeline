@@ -14,11 +14,18 @@ from __future__ import annotations
 import os
 import re
 
-from . import config  # noqa: F401  (loads .env before the values are read)
+from dotenv import dotenv_values
+
+from .config import ENV_PATH
+
+# read straight from .env (it wins, as in config.load_env) without touching os.environ: this module is often imported
+# before an entry point has called load_env()
+_DOTENV = dotenv_values(ENV_PATH)
 
 
 def _env(name: str, default: str = "") -> str:
-    return os.environ.get(name, "").strip() or default
+    value = _DOTENV.get(name)
+    return (os.environ.get(name, "") if value is None else value).strip() or default
 
 
 TARGET_LANGUAGE = _env("TARGET_LANGUAGE", "English")
@@ -58,14 +65,18 @@ WORD_LABELS = _words("EXPLANATION_WORD_LABEL", "كلمة")
 OR_WORD = _env("EXPLANATION_OR_WORD", "أو" if IS_ARABIC else "or")
 NOTE_LABEL = _env("EXPLANATION_NOTE_LABEL", "ملاحظة" if IS_ARABIC else "Note")
 
+_DIALECT = re.compile(r"<<(.*?)\|\|(.*?)>>", re.S)
+REGISTER = _env("EXPLANATION_REGISTER", "عامية راقية" if IS_ARABIC else "natural, polished")
+
 _CHOICE = re.compile(r"\[\[(.*?)\|\|(.*?)\]\]", re.S)
 
 
 def localize(text: str) -> str:
-    """Fills a prompt or a label. `[[for Arabic||for any other language]]` picks one side; then {target}, {spoken} and
-    {explain} are replaced (plain replacement: other braces stay as they are)."""
+    """Fills a prompt or a label. `[[for Arabic||for any other language]]` picks one side, `<<with a dialect||without one>>` likewise; then {target},
+    {spoken}, {dialect}, {register} and {explain} are replaced (plain replacement: other braces stay as they are)."""
+    text = _DIALECT.sub(lambda m: m.group(1) if EXPLANATION_DIALECT else m.group(2), text)
     text = _CHOICE.sub(lambda m: m.group(1) if IS_ARABIC else m.group(2), text)
     if EXPLANATION_LANGUAGE[:1].lower() not in "aeiou":
         text = text.replace("an {explain}", "a {explain}")
-    return (text.replace("{target}", TARGET_LANGUAGE).replace("{spoken}", SPOKEN)
+    return (text.replace("{target}", TARGET_LANGUAGE).replace("{spoken}", SPOKEN).replace("an {dialect}", ("an " if EXPLANATION_DIALECT[:1].upper() in "AEIOU" else "a ") + "{dialect}").replace("{dialect}", EXPLANATION_DIALECT).replace("{register}", REGISTER)
             .replace("{explain}", EXPLANATION_LANGUAGE))

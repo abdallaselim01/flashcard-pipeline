@@ -105,10 +105,6 @@ def show(course: CourseProfile, log=print) -> int:
 
 
 def page(course: CourseProfile) -> str:
-    """The same text as a small web page (http://127.0.0.1:<listener port>/status): read-only, reloads itself every 30 seconds, and
-    -- like the text -- is derived anew on every load, so it can never be stale or disagree with the archive and Anki."""
-    import html
-    return ("<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            "<meta name=\"color-scheme\" content=\"light dark\"><meta http-equiv=\"refresh\" content=\"30\"><title>Flashcards status</title>"
-            "<body style=\"font:14px/1.5 ui-monospace,Consolas,monospace;padding:1rem;max-width:60rem;margin:auto\">"
-            f"<pre style=\"white-space:pre-wrap\">{html.escape(text(course))}</pre><p>Read-only. Reloads every 30 seconds.</p></body>")
+    """The live page (http://127.0.0.1:<listener port>/status); its data is read from /status/data (dashboard.py)."""
+    from .dashboard import PAGE
+    return PAGE

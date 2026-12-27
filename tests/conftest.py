@@ -18,6 +18,7 @@ ISOLATED_PATHS = [
     ("gateway", "CACHE_DIR", "ai_cache"),
     ("incomplete", "INCOMPLETE_DIR", "incomplete"),
     ("listener", "EVENTS_PATH", "listener_events.jsonl"),
+    ("monitor", "LOGS_DIR", "logs"),
     ("meaning_repair", "SKIPPED_DIR", "skipped_unverified"),
     ("models", "COOLDOWN_FILE", "model_cooldowns.json"),
     ("pipeline", "AUDIO_ARCHIVE_DIR", "audio_archive"),
@@ -84,3 +85,7 @@ def _no_real_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", lambda self, address, *a, **k: (_check(address), real_connect(self, address, *a, **k))[1])
     monkeypatch.setattr(socket.socket, "connect_ex", lambda self, address, *a, **k: (_check(address), real_connect_ex(self, address, *a, **k))[1])
+
+
+# No test (nor a check script it starts, which inherits the environment) writes into the real data/status_calls.jsonl.
+__import__("os").environ["FLASHCARDS_STATUS_LOG"] = __import__("os").path.join(__import__("tempfile").mkdtemp(), "status_calls.jsonl")

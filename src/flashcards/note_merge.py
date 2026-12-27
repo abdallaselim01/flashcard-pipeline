@@ -31,7 +31,7 @@ _TAIL = "</div></div>"   # the end of .vocab-back and of the rtl wrapper around 
 _TAG = re.compile(r"<[^>]+>")
 
 SYSTEM = localize("""\
-You are the editor of a vocabulary flashcard deck made from a teacher's {target} lessons. A word that already has a card was taught again in a newer lesson, and that lesson's note for the word is given. You are shown, for each word, the text of its existing card and the new note.
+You are the editor of a vocabulary flashcard deck made from <<an {dialect}||a>> teacher's {target} lessons. A word that already has a card was taught again in a newer lesson, and that lesson's note for the word is given. You are shown, for each word, the text of its existing card and the new note.
 
 For each item decide `adds`. It is true only when the new note tells the learner something the card does not already tell: an explanation, a rule, a contrast with another word, a pronunciation point, a restriction on how the word is used, a word family, or another meaning. It is false when the note only points to other lessons (seen before, coming later, explained soon), repeats what the card already says in other words, or is not about the word itself. When unsure, false.
 
