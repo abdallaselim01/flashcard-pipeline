@@ -234,23 +234,87 @@ def _videos(course_id: str, runs: list, longest) -> list:
     return out
 
 
+def _daily_budget() -> int:
+    """Requests per key per day: read from the config.toml of the project that owns the shared keys, 20 without one."""
+    import tomllib
+    from .config import PROJECT_ROOT
+
+    source = os.environ.get("GEMINI_KEYS_FILE", "").strip()
+    try:
+        text = ((PROJECT_ROOT / source).parent / "config.toml").read_text(encoding="utf-8-sig") if source else ""
+        return int(tomllib.loads(text)["quota"]["daily_request_budget"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 20
+
+
+def _other_project(reset: float) -> tuple[dict, dict, bool]:
+    """What the project that owns the shared keys file (GEMINI_KEYS_FILE) used and closed today, as {(key id, model): value},
+    read from its two state files. Display only. Empty without a shared file; the third value is True when a shared file is
+    set but its records cannot be read, so the page says the totals are short instead of showing them as the whole."""
+    from datetime import timezone
+    from dotenv import dotenv_values
+    from .config import PROJECT_ROOT
+
+    source = os.environ.get("GEMINI_KEYS_FILE", "").strip()
+    if not source:
+        return {}, {}, False
+    env_file = PROJECT_ROOT / source
+    values = dotenv_values(env_file)
+    unread = [] if env_file.is_file() and (env_file.parent / "data").is_dir() else [source]
+    tags = {"GEMINI_API_KEY": "", "GEMINI_API_KEY_BACKUP": "backup:", **{f"GEMINI_API_KEY_{n}": f"key{n}:" for n in range(3, 21)}}
+
+    def read(name):
+        try:
+            return json.loads((env_file.parent / "data" / name).read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            return {}   # nothing written yet
+        except (OSError, ValueError):
+            unread.append(name)
+            return {}
+
+    usage, flags = read("gemini_usage_state.json"), read("gemini_exhausted_state.json").get("until", {})
+    day = datetime.fromtimestamp(reset - 43200, timezone.utc).date().isoformat()
+    counts = usage.get("counts", {}) if usage.get("day") == day else {}
+    used, closed = {}, {}
+    for name, tag in tags.items():
+        kid = models._key_id((values.get(name) or "").strip())
+        if not kid:
+            continue
+        for table, out in ((counts, used), (flags, closed)):
+            for state_key, value in table.items():
+                model = state_key[len(tag):]
+                if state_key.startswith(tag) and ":" not in model:
+                    out[(kid, model)] = value
+    return used, closed, bool(unread)
+
+
 def _quota(course, hist: dict) -> dict:
     now, chain = time.time(), models.get_chain(course.gemini_models, skip_cooling=False)
-    cooldowns, keys = models._read_cooldowns(), models._keys()
-    today: dict = {}
+    cooldowns, today = models._read_cooldowns(), {}
     for row in _status_rows():
-        if row.get("kind") != "run" and row.get("t", 0) >= hist["reset"] - 86400:
-            slot = (row.get("key", 0), row.get("model"))
+        if row.get("kind") not in ("run", "net") and row.get("t", 0) >= hist["reset"] - 86400:
+            slot = (row.get("kid"), row.get("model"))
             today[slot] = today.get(slot, 0) + 1
-    cells = []
-    for i, key in enumerate(keys):
-        for model in chain:
-            until = cooldowns.get(f"{model}|{models._key_id(key)}", 0)
-            cells.append({"key": "fallback" if i else "primary", "model": model, "used": today.get((i, model), 0),
-                          "closed_until": datetime.fromtimestamp(until).isoformat(timespec="minutes") if until > now else None})
-    shut = bool(cells) and all(c["closed_until"] for c in cells)
-    return {"cells": cells, "used": sum(today.values()), "models": chain,
-            "blocked_until": min(c["closed_until"] for c in cells) if shut else None,
+    budget = _daily_budget()
+    other_used, other_closed, partial = _other_project(hist["reset"])
+    keys = []
+    for i, key in enumerate(models._keys()):
+        kid = models._key_id(key)
+        per_model = {m: today.get((kid, m), 0) + int(other_used.get((kid, m), 0)) for m in chain}
+        until = [max(cooldowns.get(f"{m}|{kid}", 0), float(other_closed.get((kid, m), 0))) for m in chain]
+        shut = bool(until) and min(until) > now
+        used = sum(per_model.values())
+        keys.append({"label": f"Key {i + 1}", "used": used, "budget": budget, "models": per_model,
+                     "full": shut or used >= budget,
+                     "flagged_until": datetime.fromtimestamp(min(until)).isoformat(timespec="minutes") if shut else None})
+    if os.environ.get("GEMINI_KEYS_FILE"):   # keys are used last-first; show them in the shared file's order
+        keys.reverse()
+        for n, k in enumerate(keys, 1):
+            k["label"] = f"Key {n}"
+    held = [k["flagged_until"] for k in keys if k["flagged_until"]]
+    return {"keys": keys, "used": sum(k["used"] for k in keys), "budget": budget * len(keys), "models": chain,
+            "shared": bool(os.environ.get("GEMINI_KEYS_FILE")), "partial": partial,
+            "blocked_until": min(held) if keys and len(held) == len(keys) else None,
             "reset_in_seconds": int(hist["reset"] - now),
             "reset_at": datetime.fromtimestamp(hist["reset"]).isoformat(timespec="minutes")}
 
@@ -334,10 +398,10 @@ def collect(course) -> dict:
 
     def recent():
         out = []
-        for r in ((a["lessons"] or {}).get("recent") or [])[:3]:
+        for r in ((a["lessons"] or {}).get("recent") or []):
             vid = r["video_id"]
             last = next((x for x in reversed(runs) if x["video"] == vid and x["finished"]), None)
-            out.append({"title": f"#{r['no']} {r['title']}", "cards": r["cards"], "at": r["when"],
+            out.append({"title": f"#{r['no']} {r['title']}", "cards": r["cards"], "ok": True, "at": r["when"],
                         "warnings_info": [explain_warning(w) for w in (last or {}).get("warnings", [])]})
         return out
 

@@ -39,6 +39,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import time
 from pathlib import Path
 
@@ -63,6 +64,18 @@ class QuotaExhausted(RuntimeError):
     def __init__(self, until: float, message: str):
         super().__init__(message)
         self.until = until
+
+
+_NO_RESPONSE_NAMES = {"ConnectError", "ConnectTimeout", "ConnectionError", "ConnectionRefusedError", "gaierror"}
+_NO_RESPONSE_TEXT = re.compile(r"getaddrinfo|NameResolution|Name or service not known|Network is unreachable"
+                               r"|\[Errno (?:11001|10013|10051|10060|10061|10065)\]", re.IGNORECASE)
+
+
+def never_reached_google(err: Exception) -> bool:
+    """True when no answer ever came from Google (DNS, refused or blocked connection): such a call uses no quota."""
+    if {c.__name__ for c in type(err).__mro__} & _NO_RESPONSE_NAMES:
+        return True
+    return bool(_NO_RESPONSE_TEXT.search(f"{type(err).__name__}: {err}"))
 
 
 def classify(err: Exception) -> str:
@@ -364,7 +377,8 @@ def generate_until_complete(generate, *, model, contents, config=None, **kwargs)
             kind = classify(e)
             if kind == OVERLOADED:
                 kind = "busy" if "503" in str(e) else "timeout"
-            dashboard.call_done("error" if kind == BAD_OUTPUT else kind, str(e))
+            shown = "net" if never_reached_google(e) else "error" if kind == BAD_OUTPUT else kind
+            dashboard.call_done(shown, str(e))
             raise
         cut_off = _hit_output_limit(response)
         dashboard.call_done("cut" if cut_off else "ok")

@@ -14,6 +14,7 @@ same weak-model rule below so a stale .env can never bring them back).
 """
 from __future__ import annotations
 from . import settings
+from .config import KEY_NAMES
 
 import hashlib
 import json
@@ -41,6 +42,29 @@ DEPRECATED_ALIASES: dict[str, str] = {
 
 # Substrings that mark a model as too weak for this project's extraction/verification work.
 _WEAK_MARKERS = ("lite", "preview", "8b")
+
+
+def _default_chain() -> list[str]:
+    """With shared keys (GEMINI_KEYS_FILE) the chain follows the project that owns them: the newest models of its family
+    (its config.toml [models] family and chain_length) among the models it last saw at Google (data/models_cache.json).
+    DEFAULT_CHAIN without that project or when its files cannot be read."""
+    import tomllib
+    from .config import PROJECT_ROOT
+
+    source = os.environ.get("GEMINI_KEYS_FILE", "").strip()
+    if source:
+        try:
+            root = (PROJECT_ROOT / source).parent
+            conf = tomllib.loads((root / "config.toml").read_text(encoding="utf-8-sig"))["models"]
+            names = json.loads((root / "data" / "models_cache.json").read_text(encoding="utf-8"))["names"]
+            pattern = re.compile(rf"^gemini-(\d+)(?:\.(\d+))?-{re.escape(conf['family'])}$")
+            found = sorted(((int(m[1]), int(m[2] or 0), name) for name in set(names) if (m := pattern.match(name))), reverse=True)
+            newest = [name for *_, name in found][: int(conf["chain_length"])]
+            if newest:
+                return newest
+        except (OSError, ValueError, KeyError, TypeError, re.error):
+            pass
+    return list(DEFAULT_CHAIN)
 
 
 def is_weak(model: str) -> bool:
@@ -74,7 +98,7 @@ def _keys() -> list[str]:
     """The API keys in order of preference: GEMINI_API_KEY is the primary; GEMINI_API_KEY_FALLBACK (optional)
     is used ONLY while the primary's daily quota is closed for every model in the chain."""
     keys: list[str] = []
-    for name in ("GEMINI_API_KEY", "GEMINI_API_KEY_FALLBACK"):
+    for name in KEY_NAMES:
         k = os.environ.get(name, "").strip()
         if k and k not in keys:
             keys.append(k)
@@ -214,7 +238,7 @@ def _base_chain(override=()) -> list[str]:
         raw = list(override)
     else:
         env = os.environ.get("GEMINI_MODELS", "")
-        raw = [m.strip() for m in env.split(",") if m.strip()] or list(DEFAULT_CHAIN)
+        raw = [m.strip() for m in env.split(",") if m.strip()] or _default_chain()
     chain: list[str] = []
     for m in raw:
         if is_weak(m):
@@ -222,7 +246,7 @@ def _base_chain(override=()) -> list[str]:
         m = DEPRECATED_ALIASES.get(m, m)
         if m not in chain:
             chain.append(m)
-    return chain or list(DEFAULT_CHAIN)
+    return chain or _default_chain()
 
 
 def get_chain(override=(), *, skip_cooling: bool = True) -> list[str]:

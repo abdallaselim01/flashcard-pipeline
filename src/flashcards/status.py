@@ -106,5 +106,5 @@ def show(course: CourseProfile, log=print) -> int:
 
 def page(course: CourseProfile) -> str:
     """The live page (http://127.0.0.1:<listener port>/status); its data is read from /status/data (dashboard.py)."""
-    from .dashboard import PAGE
-    return PAGE
+    from .status_page import render
+    return render()

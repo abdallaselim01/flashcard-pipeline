@@ -37,7 +37,7 @@ from google.genai import types
 from .languages import localize
 from .extractor import _call_with_retry, _is_transient_error, _upload_and_wait
 from .gateway import generate_until_complete, max_settings, settings_signature
-from .models import REQUEST_TIMEOUT_MS, active_key, get_chain
+from .models import REQUEST_TIMEOUT_MS, active_key, get_chain, note_failure
 
 TRANSCRIBE_PROMPT = localize("""\
 You are a meticulous, literal transcriber. Transcribe the attached audio EXACTLY as spoken, in \
@@ -260,6 +260,7 @@ def transcribe_audio(
                     if _empty_streak[model] >= _EMPTY_STREAK_LIMIT:
                         _cooldown_until[model] = time.time() + _COOLDOWN_SECONDS
                         _empty_streak[model] = 0
+                note_failure(e, model, api_key)  # a 429 closes this key: the next attempt takes another
                 failures.append(f"{model}: {e}")
                 log(f"    \u2717 {model} failed after {time.time() - t0:.1f}s: {e}")
                 continue

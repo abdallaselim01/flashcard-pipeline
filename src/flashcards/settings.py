@@ -34,6 +34,7 @@ SCHEMA = {
     "review.patterns_per_cycle": (int, 0, 20),
     "review.max_reminders": (int, 0, 60),
     "runlock.timeout_seconds": (float, 1, 86400),
+    "status.recent_show": (int, 1, 20),
 }
 
 

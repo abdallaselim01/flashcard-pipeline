@@ -55,7 +55,9 @@ def _fake_gemini_keys(monkeypatch):
     """A test's result never depends on which real keys this machine has: a fixed fake primary key, no fallback. (A call that actually
     leaves the process is stopped by _no_real_network below.)"""
     monkeypatch.setenv("GEMINI_API_KEY", "test-primary-key")
-    monkeypatch.delenv("GEMINI_API_KEY_FALLBACK", raising=False)
+    from flashcards.config import KEY_NAMES
+    for name in (*KEY_NAMES[1:], "GEMINI_KEYS_FILE"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -89,3 +91,33 @@ def _no_real_network(monkeypatch):
 
 # No test (nor a check script it starts, which inherits the environment) writes into the real data/status_calls.jsonl.
 __import__("os").environ["FLASHCARDS_STATUS_LOG"] = __import__("os").path.join(__import__("tempfile").mkdtemp(), "status_calls.jsonl")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    session.config._all_passed = exitstatus == 0
+
+
+def pytest_unconfigure(config):
+    """After a fully passing run nothing of the scratch folder is kept. Pytest removes a passed test's own folder while files in it
+    can still be open (a log handler, a database) or read-only (git objects), which Windows refuses, so the rest goes here, once
+    everything is closed. A failed run keeps its folders for debugging."""
+    import gc
+    import logging
+    import os
+    import shutil
+    import stat
+    from pathlib import Path
+
+    if not getattr(config, "_all_passed", False) or not config.option.basetemp:
+        return
+    root, base = Path(config.rootpath).resolve(), Path(config.option.basetemp).resolve()
+    if root not in base.parents or not base.is_dir():
+        return
+    logging.shutdown()
+    gc.collect()
+    for path in base.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+    shutil.rmtree(base, ignore_errors=True)
+    if base.exists():
+        print(f"\ntest scratch folder could not be removed completely: {base}")

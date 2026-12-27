@@ -42,5 +42,8 @@
   },
   "runlock": {
     "timeout_seconds": 3600.0
+  },
+  "status": {
+    "recent_show": 3
   }
 }

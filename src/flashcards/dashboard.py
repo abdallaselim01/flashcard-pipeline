@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import archive, incomplete, lesson_audio, models
+from . import archive, incomplete, lesson_audio, models, settings
 from .models import REQUEST_TIMEOUT_MS
 from .tasks import TASKS
 
@@ -35,7 +35,7 @@ def _append(row: dict) -> None:
 
 def call_started(model: str, level: str, key: str | None) -> None:
     keys = models._keys()
-    CALL.update(model=model, level=level, key=keys.index(key) if key in keys else 0, since=time.time(), url=CURRENT.get("url"))
+    CALL.update(kid=models._key_id(key or ""), model=model, level=level, key=keys.index(key) if key in keys else 0, since=time.time(), url=CURRENT.get("url"))
 
 
 def call_done(kind: str, error: str = "") -> None:
@@ -147,7 +147,7 @@ def _lessons(course) -> dict:
     rows = lesson_rows(course, anki_card_counter(course))
     when = {r.video_id: r.fetched_at for r in archive.ordered_lessons(course.id)}
     known = all(r.cards is not None for r in rows)
-    recent = sorted(rows, key=lambda r: when.get(r.video_id) or "", reverse=True)[:5]
+    recent = sorted((r for r in rows if r.cards), key=lambda r: when.get(r.video_id) or "", reverse=True)[:settings.get("status.recent_show")]  # processed lessons only
     return {"total": len(rows), "anki": known,
             "done": sum(bool(r.cards) for r in rows) if known else None,
             "cards": sum(r.cards or 0 for r in rows) if known else None,
