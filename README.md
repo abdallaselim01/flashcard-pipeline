@@ -91,7 +91,7 @@ YouTube blocks scraping from datacenter/cloud IPs. Run this on a normal resident
 
 ## Setup
 
-1. **Python 3.10+** (developed and tested on 3.15 on Windows; 3.10 is untested). In this folder:
+1. **Python 3.11+** (tested on 3.11 and 3.15 on Windows). In this folder:
    `python -m venv .venv` then `.venv\Scripts\pip install -e .` (or `-e ".[dev]"` to get the test tools).
    `requirements.lock` records the exact versions tested. The supervisor and scheduled tasks use `.venv` when present.
 2. **Anki desktop** + the **AnkiConnect** add-on (code `2055492159`). Anki does not need to be open: the

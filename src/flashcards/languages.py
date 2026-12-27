@@ -37,7 +37,7 @@ _KEY = EXPLANATION_LANGUAGE.lower()
 IS_ARABIC = _KEY == "arabic"
 RTL = _KEY in {"arabic", "hebrew", "persian", "farsi", "urdu", "pashto", "yiddish"}
 DIR = "rtl" if RTL else "ltr"
-START, END = ("right", "left") if RTL else ("left", "right")
+START = "right" if RTL else "left"
 
 # letters of the explanation language, as the inside of a regex character class; None = Latin or unlisted script
 _ARABIC_LETTERS = r"؀-ۿ"

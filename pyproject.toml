@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Template pipeline that turns video lessons into verified Anki flashcards: fetch, transcribe, extract, verify, push."
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "yt-dlp>=2026.11.23",
     "google-genai>=3.7.0,<4",
