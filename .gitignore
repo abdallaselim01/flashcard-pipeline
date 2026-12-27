@@ -7,6 +7,7 @@
 !README.md
 !.env.example
 !pyproject.toml
+!settings.json
 !requirements.lock
 !requirements.txt
 !run_listener_supervised.bat

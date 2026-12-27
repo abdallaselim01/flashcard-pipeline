@@ -1,0 +1,46 @@
+{
+  "arabic_check": {
+    "max_words": 3
+  },
+  "lessons": {
+    "cycle_size": 6
+  },
+  "coverage": {
+    "batch": 40,
+    "rounds": 3
+  },
+  "extraction": {
+    "completeness_rounds": 2
+  },
+  "gateway": {
+    "rate_limit_max_wait_seconds": 90,
+    "overload_pause_seconds": 2.0,
+    "bad_output_passes": 3,
+    "xhigh_attempts": 2
+  },
+  "cards": {
+    "max_teacher_examples": 3
+  },
+  "listener": {
+    "code_check_interval_seconds": 10,
+    "retry_check_interval_seconds": 60
+  },
+  "meaning_repair": {
+    "rounds": 2,
+    "batch": 40
+  },
+  "models": {
+    "min_cooldown_seconds": 5,
+    "request_timeout_ms": 1200000
+  },
+  "proofread": {
+    "batch_size": 25
+  },
+  "review": {
+    "patterns_per_cycle": 3,
+    "max_reminders": 5
+  },
+  "runlock": {
+    "timeout_seconds": 3600.0
+  }
+}
