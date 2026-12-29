@@ -156,21 +156,45 @@ audio: devices with a voice would read the raw markup aloud.
 
 ## Scheduled tasks
 
-`python scripts/register_tasks.py` creates every Windows Scheduled Task from the table in
-`src/flashcards/tasks.py`: cycle-review reminder, voice-note processing, weekly voice prompt, weekly backup,
-library update (yt-dlp on every run; the rest weekly, stable releases at least 3 days old; rolled back when the tests fail), deck health check (repairs, then toasts only if something is left), listener guard, and a
-watcher that toasts when any task is missing, overdue or failed.
+`python scripts/register_tasks.py` creates every Windows Scheduled Task the project uses from the table in
+`src/flashcards/tasks.py`, with the same settings for all of them: runs as you, also on battery, catches up
+after a missed start, at local wall-clock times. The tasks: cycle-review reminder and voice-note processing
+(daily), the weekly voice prompt (Friday), collection backup and yt-dlp update (Sunday), the library update (checked daily, one update a week: only stable releases at least 3 days old, kept only when `pip check`, the imports and the whole test suite pass, otherwise the previous versions are put back), the deck health check (daily: it repairs what a script can, then shows a toast only if something is left),
+the listener guard (at logon and every 5 minutes), the hourly health check (`scripts/health_check.py`: restarts the listener,
+re-registers or re-enables these tasks, and checks disk space, API keys, model failures and `data/transcripts.db`; it shows a toast only for what is still wrong), and `scripts/task_watch.py` (daily), which shows a toast when any of them is missing, overdue or failed.
 
-## Safety, retention, tests
+## Cleanup after a wipe
 
-- **One run at a time** (`runlock.py`): a lesson, the health check's self-repair, `--apply` scripts and the
-  library update hold one OS file lock (`data/.run.lock`).
-- **Backups are verified**: the collection is copied, made self-contained and must pass `quick_check`.
-- **Retention** (`retention.py`): rotated weekly backups, code snapshots, operation backups, run logs, audit
-  reports and unservable cached model answers; everything else goes to the Recycle Bin, never a permanent delete.
-- **Audit trail**: each lesson run writes `logs/<course>/<stamp>_audit/` with every stage's request/response.
-- **Tests**: `python -m pytest` (CI runs it on every push; install `.[dev]` locally for the static-name check). It never reaches a model or the real deck; `tests/check_formatting.py` is the
-  exception and reads the live deck through AnkiConnect (read-only).
+Lesson/cycle tags, review sheets and reminders follow what is in Anki by themselves; after
+`python -m flashcards.cli wipe` nothing else needs cleaning (the wipe itself clears the course's incomplete-markers and sends its
+extraction snapshots to the Recycle Bin).
+
+## Automatic retry
+
+A lesson that failed or was cut off is run again by the listener: after 5, 10, 20, 40 minutes, then hourly (`retry` in `settings.json`),
+for up to `max_attempts` attempts that reached Google (five times as many runs in all). Nothing is sent while the quota is closed.
+Running the lesson by hand after it was given up starts the count again.
+
+## One lock, retention, tests
+
+- **One run at a time** (`flashcards/runlock.py`): a lesson being processed, the health check's self-repair, the `--apply` scripts and the
+  yt-dlp update each hold one OS file lock (`data/.run.lock`) for their whole run, so two of them never edit the same Anki notes or
+  upgrade yt-dlp under a download. The lock dies with its process, a script started by a holder passes through, and a script that
+  waits longer than 45 minutes exits with code 75 ("busy") instead of hanging.
+- **The listener only answers this machine's own pages** (`listener.check_request`): loopback Host, and an Origin of YouTube (the
+  bookmarklets) -- or a review sheet opened from disk that carries this install's secret token, for `/correct` and `/reviewed`. Any other website gets 403.
+- **Logs**: each scheduled task writes its own `logs/tasks/<script>.log` (rotated at 1 MB); each lesson run writes its audit folder
+  under `logs/<course>/`.
+- **Retention** (`flashcards/retention.py`, applied by the weekly backup task): 8 weekly Anki backups, 3 code snapshots, 10 operation
+  backups (and older than 60 days), the last 40 run logs (and older than 30 days), the last 10 audit reports, and stored model answers
+  that no model in the current chain could ever serve (older than 14 days). Everything else goes to the Recycle Bin, never a permanent delete.
+- **Backups are verified**: Anki keeps its collection under an exclusive lock while it is open (no other program can read it, so
+  SQLite's online backup API is not an option), so the files are copied and the COPY is then made self-contained (its `-wal` folded
+  in) and must pass `quick_check`; a copy that caught Anki mid-write is simply taken again. The weekly task checks the result a second
+  time and reports "NOT verified" instead of success if it fails. The media folder is not part of it -- the audio is regenerated
+  from the card text by the pipeline (`scripts/fill_missing_audio.py`).
+- **Tests**: `python -m pytest` runs everything (the standalone `tests/check_*.py` scripts run through `tests/test_script_checks.py`);
+  it never reaches a model or the real deck. `tests/check_formatting.py` is the exception: it reads the live deck.
 
 ## Known limitations
 

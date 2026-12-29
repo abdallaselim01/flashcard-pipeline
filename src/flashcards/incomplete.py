@@ -55,7 +55,8 @@ def mark(course_id: str, video_id: str, title: str, words: list[str], now: float
     now = time.time() if now is None else now
     old = load(course_id, video_id) or {}
     attempts = int(old.get("attempts", 0))
-    record = {"course": course_id, "video_id": video_id, "title": title, "words": list(words), "attempts": attempts,
+    since = old.get("since") if old.get("state") == PENDING else None     # when this stay in the pipeline began
+    record = {"course": course_id, "video_id": video_id, "title": title, "words": list(words), "attempts": attempts, "since": since or now,
               "last_run": now, "state": PENDING, "next_try": None, "reason": ""}
     if attempts >= len(RETRY_DELAYS_MINUTES):
         record["state"] = GAVE_UP

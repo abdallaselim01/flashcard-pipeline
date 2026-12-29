@@ -41,6 +41,8 @@ TASKS = (
     # exit code 1 = "found a problem and said so"
     Task("FlashcardTaskWatch", "task_watch.py", at="12:00", ok_results=(0, 1)),
     # keeps the bookmarklet's local server alive: silent while it answers; exit code 1 = it does not (task_watch reports that daily)
+    # hourly self-maintenance: repairs the listener and the tasks, notifies only about what is still wrong
+    Task("FlashcardHealthCheck", "health_check.py", schedule="logon_repeat", every_minutes=60),
     Task("FlashcardListenerGuard", "listener_guard.py", schedule="logon_repeat", every_minutes=5),
 )
 

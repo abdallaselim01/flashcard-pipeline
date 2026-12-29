@@ -45,5 +45,10 @@
   },
   "status": {
     "recent_show": 3
+  },
+  "retry": {
+    "max_attempts": 36,
+    "base_delay_seconds": 300,
+    "max_delay_seconds": 3600
   }
 }

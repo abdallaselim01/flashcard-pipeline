@@ -107,8 +107,8 @@ function dur(s){
 function ago(s){return s==null?"-":s<5?"just now":dur(s)+" ago"}
 function clock(iso_){try{return new Date(iso_).toLocaleString("en-GB",{hour:"2-digit",minute:"2-digit",day:"numeric",month:"short"})}catch(e){return iso_||""}}
 function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}catch(e){return""}}
-const FLOW=[["Transcribe"], ["Extract"], ["Review"], ["Rules"], ["Anki"], ["Sync"]];
-const STEPS_AR=[["Transcribe", "Transcribe"], ["Extract", "Extract"], ["Review", "Review"], ["Rules", "Rules"], ["Anki", "Anki"], ["Sync", "Sync"]];
+const FLOW=[["transcribe"],["extract"],["review"],["rules"],["anki"],["sync"]];
+const STEPS_AR=[["transcribe","Transcribe"],["extract","Extract"],["review","Review"],["rules","Rules"],["anki","Anki"],["sync","Sync"]];
 const AT_GLYPH={ok:"✓",cut:"✂",busy:"503",net:"net",timeout:"⏱",quota:"cap",youtube:"YT",other:"?",none:"∅",running:"▶"};
 const AT_NAME={ok:"succeeded",cut:"reply cut off at max tokens",busy:"Google busy (503)",net:"network drop",timeout:"timed out",quota:"quota",youtube:"YouTube sign-in",other:"other cause",none:"run stopped before a request",running:"running now"};
 function atCls(k){return k==="ok"?"ok":(k==="running"?"run":"bad")}
@@ -383,12 +383,12 @@ setInterval(()=>{if(Date.now()-LAST_OK>7000)tick()},3000);
 
 def _adapt(page: str) -> str:
     """Life Compass's page with this project's stage names and wording. Raises ValueError when an expected piece is gone."""
-    from .dashboard import STAGES
+    from .monitor import STEPS    # the page matches circles to v.steps by key, so it takes the keys the data uses
 
-    names = [name for name, _ in STAGES]
+    pairs = [list(p) for p in STEPS]
     start, end = page.index("const FLOW="), page.index("const AT_GLYPH=")
-    flow = json.dumps([[n] for n in names], ensure_ascii=False)
-    steps = json.dumps([[n, n] for n in names], ensure_ascii=False)
+    flow = json.dumps([[k] for k, _ in pairs])
+    steps = json.dumps(pairs, ensure_ascii=False)
     page = f"{page[:start]}const FLOW={flow};\nconst STEPS_AR={steps};\n{page[end:]}"
     for old, new in (('"/status.json"', '"/status/data"+location.search'),
                      ('new EventSource("/status/stream")', 'new EventSource("/status/stream"+location.search)'),

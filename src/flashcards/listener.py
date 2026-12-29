@@ -21,7 +21,7 @@ server -- the listener is already running in the background at all times,
 so no extra process is needed just for this.
 """
 from __future__ import annotations
-from . import settings
+from . import settings, stays
 
 import atexit
 import errno
@@ -29,6 +29,7 @@ import json
 import os
 import queue
 import re
+import secrets
 import subprocess
 import sys
 import traceback
@@ -54,6 +55,7 @@ from .courses import DEFAULT_COURSE_ID, get_course
 from .production import correct_writing, correct_pattern_writing
 from . import dashboard
 from . import review_state
+from . import review_token
 
 PORT = LISTENER_PORT
 
@@ -232,11 +234,60 @@ def _retry_due_lessons(now: float | None = None, enqueue=None) -> int:
     return 0
 
 
+def _retry_failed_lessons(now: float | None = None, enqueue=None) -> int:
+    """Runs again, by itself, a lesson that failed or was cut off (stays.py), as Life Compass does: 5, 10, 20, 40 minutes then hourly,
+    up to retry.max_attempts counted attempts (a run that sent no request to Google is not counted; five times as many runs in all
+    is the hard stop), and nothing is sent while the quota is closed on every model."""
+    from . import incomplete, models as _models
+    from . import runlock
+    enqueue = enqueue or enqueue_lesson
+    now = time.time() if now is None else now
+    with _active_runs_lock:
+        if _active_runs > 0:
+            return 0
+    if runlock.busy():                                      # a CLI run or a repair is working: not now
+        return 0
+    for course_id in stays.courses():
+        try:
+            course = get_course(course_id)
+        except ValueError:
+            continue
+        for stay in stays.all_stays(course_id):
+            video_id = stay["video_id"]
+            if stay.get("gave_up") or (incomplete.load(course_id, video_id) or {}).get("state") == incomplete.PENDING:
+                continue
+            retries, tries = stay.get("retries", 0), stay.get("tries", 0)
+            if retries >= settings.get("retry.max_attempts") or tries >= 5 * settings.get("retry.max_attempts"):
+                stays.give_up(course_id, video_id)
+                _ev("auto_retry_gave_up", course=course_id, video=video_id, attempts=retries)
+                send_toast("Flashcard pipeline: lesson given up", f"{video_id}: {retries} automatic retries failed.", ok=False, log=print)
+                continue
+            if now - stay.get("last_run", 0) < stays.retry_delay(tries):
+                continue
+            if _models.seconds_until_open(get_chain(course.gemini_models, skip_cooling=False)) > 0:
+                continue
+            stays.note_retry(course_id, video_id, count=stay.get("sent") is not False)   # unknown (cut off) counts
+            status, _position = enqueue(stay["url"], course_id)
+            _ev("auto_retry", course=course_id, video=video_id, queued=status, attempt=retries + 1)
+            print(f"\nAutomatic retry of a failed lesson ({course_id}, {video_id})")
+            return 1
+    return 0
+
+
+def _warm_status() -> None:
+    """Reads the slow parts of the status page (Task Scheduler, Anki) once at start, so the first visit does not wait for them."""
+    try:
+        dashboard.data(get_course(DEFAULT_COURSE_ID))
+    except Exception as e:  # noqa: BLE001 - only a head start
+        print(f"    note: status page warm-up failed: {e}")
+
+
 def _retry_loop() -> None:
     while True:
         time.sleep(RETRY_CHECK_INTERVAL_SECONDS)
         try:
             _retry_due_lessons()
+            _retry_failed_lessons()
         except Exception as e:  # noqa: BLE001 - a bookkeeping thread must never die
             print(f"  warning: the automatic-retry check failed: {e}")
 
@@ -370,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", self._allowed_origin)
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Review-Token")
         self.end_headers()
 
     def _send_status_page(self, course_id: str) -> None:
@@ -471,6 +522,12 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path not in ("/correct", "/reviewed"):
             self._send(404, "not found")
             return
+        if self.headers.get("Origin") == "null" and not secrets.compare_digest(
+                (self.headers.get("X-Review-Token") or "").encode("utf-8"),
+                review_token.token(review_state.DEFAULT_ROOT).encode("utf-8")):
+            _ev("request_rejected", path=parsed.path, reason="Origin null without the review token")
+            self._send_json(403, {"error": "rebuild this review sheet: python -m flashcards.cli review <cycle>"})
+            return
         if read_error is None and not 0 <= length <= MAX_BODY_BYTES:
             self._discard_body(length)
             self._send_json(413, {"error": f"body must be at most {MAX_BODY_BYTES} bytes"})
@@ -555,6 +612,8 @@ def main():
     print(f"Listening on http://127.0.0.1:{PORT} — click the bookmarklet on a finished lesson.")
     print("Progress is written to listener.log. Ctrl+C stops it when it runs in a console.")
     _ev("listener_started", port=PORT, keys=describe_keys(), models=get_chain(skip_cooling=False))
+
+    threading.Thread(target=_warm_status, daemon=True, name="status-warm").start()
 
     watcher = threading.Thread(target=_watch_for_code_changes, args=(server,), daemon=True)
     watcher.start()

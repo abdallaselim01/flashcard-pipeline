@@ -151,7 +151,7 @@ _SCRIPT = """
   var BASE = 'http://127.0.0.1:__PORT__';
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function post(path, body) {
-    return fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Review-Token': window.REVIEW_TOKEN }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
   }
 

@@ -53,7 +53,7 @@ from pathlib import Path
 from .languages import DIR, START
 from . import archive
 from .anki import _invoke, _NOTE_TYPE_CSS
-from . import review_practice, review_state, rule_sections
+from . import review_practice, review_state, review_token, rule_sections
 from .review_state import DEFAULT_ROOT
 
 REVIEWS_DIR = DEFAULT_ROOT
@@ -565,7 +565,7 @@ document.querySelectorAll('.review-correct-btn').forEach(function (btn) {{
     resultEl.style.display = 'none';
     fetch('http://127.0.0.1:{_LISTENER_PORT}/correct', {{
       method: 'POST',
-      headers: {{ 'Content-Type': 'application/json' }},
+      headers: {{ 'Content-Type': 'application/json', 'X-Review-Token': window.REVIEW_TOKEN }},
       body: JSON.stringify({{ text: text, words: words, course_id: btn.dataset.course }})
     }})
       .then(function (r) {{ return r.json().then(function (d) {{ return {{ ok: r.ok, data: d }}; }}); }})
@@ -640,6 +640,7 @@ def generate_cycle_review(course, cycle_no: int, log=print) -> Path:
   </div>
   {review_practice.done_button_html(course.id, cycle_no)}
 </div>
+<script>var REVIEW_TOKEN = "{review_token.token(REVIEWS_DIR)}";</script>
 <script>{_PAGE_SCRIPT}{review_practice.PRACTICE_SCRIPT}</script>
 </body>
 </html>"""

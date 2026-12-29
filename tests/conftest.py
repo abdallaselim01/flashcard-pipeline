@@ -17,6 +17,8 @@ ISOLATED_PATHS = [
     ("extraction_snapshot", "SNAPSHOT_DIR", "extractions"),
     ("gateway", "CACHE_DIR", "ai_cache"),
     ("incomplete", "INCOMPLETE_DIR", "incomplete"),
+    ("stays", "STAYS_DIR", "stays"),
+    ("health", "STATE_PATH", "health_state.json"),
     ("listener", "EVENTS_PATH", "listener_events.jsonl"),
     ("monitor", "LOGS_DIR", "logs"),
     ("meaning_repair", "SKIPPED_DIR", "skipped_unverified"),

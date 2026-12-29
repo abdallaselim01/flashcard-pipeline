@@ -35,6 +35,9 @@ SCHEMA = {
     "review.max_reminders": (int, 0, 60),
     "runlock.timeout_seconds": (float, 1, 86400),
     "status.recent_show": (int, 1, 20),
+    "retry.max_attempts": (int, 1, 1000),
+    "retry.base_delay_seconds": (float, 1, 86400),
+    "retry.max_delay_seconds": (float, 1, 86400),
 }
 
 

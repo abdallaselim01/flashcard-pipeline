@@ -68,6 +68,8 @@ def wipe_course(course, log=print) -> dict:
     if left_notes or left_media:
         raise RuntimeError(f"Wipe incomplete: {left_notes} notes and {left_media} audio files are still in Anki.")
     markers = incomplete.clear_course(course.id)
+    from . import stays
+    stays.clear_course(course.id)
     snapshots = SNAPSHOT_DIR / course.id
     if snapshots.is_dir():
         recycle(snapshots)

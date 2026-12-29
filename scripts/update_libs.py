@@ -50,6 +50,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from flashcards import runtime as pinned  # noqa: E402
 from flashcards.notify import send_toast  # noqa: E402
 from flashcards.runlock import run_locked_main  # noqa: E402
 
@@ -149,6 +150,23 @@ def plan() -> tuple[list[str] | None, str]:
         report.unlink(missing_ok=True)
 
 
+# one tiny real call: the tests cannot see the service or the client library drifting apart
+_LIVE_CALL = ("import sys; sys.path.insert(0, 'src'); "
+              "from flashcards.config import load_env; load_env(); "
+              "from flashcards import gateway, models; "
+              "gateway._real_client().models.generate_content(model=models.get_chain(skip_cooling=False)[0], contents='Reply with OK')")
+_BUSY = re.compile(r"429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE|[Tt]imeout|ConnectError|ConnectionError|getaddrinfo|is not set")
+
+
+def live_check() -> tuple[bool, str]:
+    """(ok, what failed). A busy, rate limited or unreachable service says nothing about the libraries, so it passes."""
+    r = run([python_exe(), "-B", "-c", _LIVE_CALL], 300)
+    text = (r.stderr or r.stdout or "").strip()
+    if r.returncode == 0 or _BUSY.search(text[-600:]):
+        return True, ""
+    return False, "live call: " + text[-300:]
+
+
 def checks() -> tuple[bool, str]:
     """pip check, the imports, then the whole test suite. (ok, what failed)"""
     bad = pip("check")
@@ -162,7 +180,7 @@ def checks() -> tuple[bool, str]:
                 PYTEST_TIMEOUT_SECONDS)
     if tests.returncode != 0:
         return False, "tests: " + "\n".join(tests.stdout.strip().splitlines()[-6:])
-    return True, ""
+    return live_check()
 
 
 def roll_back(freeze_file: Path) -> bool:
@@ -203,6 +221,15 @@ def _python_version() -> str:
     return done.stdout.strip() if done.returncode == 0 else "?"
 
 
+_previous_cfg: list[str] = []
+
+
+def roll_back_runtime() -> None:
+    """Puts the previous pyvenv.cfg back when the new patch release failed the checks."""
+    if _previous_cfg:
+        pinned.write_cfg(ROOT / ".venv", _previous_cfg.pop())
+
+
 def update_runtime() -> list[str]:
     """uv itself and the Python patch release of the .venv, both without administrator rights. Returns what changed
     (["uv 0.14.0 -> 0.14.1", "python 3.15.3 -> 3.15.4"]); empty when nothing changed, uv is missing or the network is."""
@@ -216,11 +243,19 @@ def update_runtime() -> list[str]:
         after = run([uv, "--version"], 60).stdout.split()[1:2]
         if before and after and before != after:
             changes.append(f"uv {before[0]} -> {after[0]}")
-        py_before = _python_version()
-        run([uv, "python", "upgrade", f"{sys.version_info.major}.{sys.version_info.minor}"], 900)
-        py_after = _python_version()
-        if py_before != py_after and "?" not in (py_before, py_after):
-            changes.append(f"python {py_before} -> {py_after}")
+        run([uv, "python", "upgrade", f"{sys.version_info.major}.{sys.version_info.minor}"], 900)     # installs; .venv stays pinned
+        target = pinned.newer_patch(ROOT / ".venv")
+        if target:
+            py_before = _python_version()
+            previous = pinned.pin(ROOT / ".venv", target)
+            py_after = _python_version()
+            if py_after == ".".join(map(str, pinned.version_of(target))):
+                _previous_cfg.append(previous)
+                if py_before != py_after:
+                    changes.append(f"python {py_before} -> {py_after}")
+            else:
+                pinned.write_cfg(ROOT / ".venv", previous)
+                print(f"runtime pin did not take effect (got {py_after}): put back")
     except (OSError, subprocess.SubprocessError) as e:
         print(f"runtime update skipped: {e}")
     return changes
@@ -307,6 +342,13 @@ def update_libraries(now: datetime | None = None) -> int:
     runtime = update_runtime()
     if runtime:
         print(f"runtime updated: {', '.join(runtime)}")
+        ok, reason = checks()                           # before any library change, so that a failure names the right cause
+        if not ok:
+            roll_back_runtime()
+            print(f"FAILED after the runtime update ({', '.join(runtime)}), Python pin put back: {reason}")
+            write_state({**state, "last_result": "runtime update failed the checks"})
+            send_toast("Flashcard runtime: checks FAILED after the update", f"{', '.join(runtime)}: {reason.splitlines()[0][:140]}", ok=False, log=print)
+            return 1
     wanted, why = plan()
     if wanted is None:
         print(f"could not work out an update (no network?): {why}")
@@ -319,12 +361,6 @@ def update_libraries(now: datetime | None = None) -> int:
         write_state({**state, "last_success": now.isoformat(timespec="seconds"), "last_result": "up to date"})
         return 0
     if not wanted:                                      # only the runtime changed: same checks, nothing for pip to undo
-        ok, reason = checks()
-        if not ok:
-            print(f"FAILED after the runtime update ({', '.join(runtime)}): {reason}")
-            write_state({**state, "last_result": "runtime update failed the checks"})
-            send_toast("Flashcard runtime: checks FAILED after the update", f"{', '.join(runtime)}: {reason.splitlines()[0][:140]}", ok=False, log=print)
-            return 1
         write_state({**state, "last_success": now.isoformat(timespec="seconds"), "last_result": f"runtime {', '.join(runtime)}"})
         print("runtime verified; restarting the listener")
         restart_listener()

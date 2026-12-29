@@ -30,7 +30,7 @@ from pathlib import Path
 
 from . import archive
 from .courses import DEFAULT_COURSE_ID, get_course, CourseProfile
-from .transcript import fetch_transcript, fetch_audio
+from .transcript import extract_video_id, fetch_transcript, fetch_audio
 from . import lesson_audio, recall
 from .coverage import apply_coverage
 from .extractor import COMPLETENESS_ROUNDS, extract_items, verify_items, verify_vocab_completeness
@@ -49,6 +49,7 @@ from .formatting_check import check_formatting
 from .tagsync import sync_lesson_tags
 from . import audit
 from . import incomplete as incomplete_store
+from . import stays
 from .runlock import serialized
 
 LOGS_DIR = Path(__file__).resolve().parent.parent.parent / "logs"
@@ -527,8 +528,31 @@ def _extract_and_push(
         return PipelineResult(ok=False, message=f"Unexpected error: {e}")
 
 
-@serialized("lesson")
 def process_lesson(url: str, course_id: str = DEFAULT_COURSE_ID, log=print) -> PipelineResult:
+    """One lesson run, kept in the status queue (stays.py) until it finishes complete, whoever started it."""
+    try:
+        get_course(course_id)
+        key = (course_id, extract_video_id(url))
+    except ValueError:
+        key = None
+    if key:
+        stays.enter(*key, url)
+    sent_before = dashboard.SENT
+    try:
+        result = _process_lesson(url, course_id, log)
+    except Exception as e:
+        if key:
+            stays.failed(*key, f"{type(e).__name__}: {e}", sent=dashboard.SENT > sent_before)
+        raise
+    if key and not result.ok:
+        stays.failed(*key, result.message, sent=dashboard.SENT > sent_before)
+    elif key and not result.incomplete:
+        stays.leave(*key)
+    return result
+
+
+@serialized("lesson")
+def _process_lesson(url: str, course_id: str = DEFAULT_COURSE_ID, log=print) -> PipelineResult:
     """Runs the full pipeline for one lesson URL against the given course
     profile. `log` is called with each progress line -- defaults to print
     (CLI), but the listener passes a function that also writes to its own

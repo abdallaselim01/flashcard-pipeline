@@ -68,6 +68,17 @@ def holder() -> str:
         return ""
 
 
+def busy() -> str:
+    """Who holds the lock right now ("" when free). Never waits, not even behind a thread of this process that is waiting for it."""
+    if not LOCK_PATH.exists():
+        return ""
+    with open(LOCK_PATH, "r+b") as fh:
+        if _try_lock(fh):
+            _unlock(fh)
+            return ""
+    return holder() or "another run"
+
+
 @contextlib.contextmanager
 def run_lock(owner: str, timeout: float = DEFAULT_TIMEOUT_SECONDS, log=print, enabled: bool = True):
     """Hold the project's run lock for the body. `enabled=False` makes it a no-op (a dry run that only reads)."""

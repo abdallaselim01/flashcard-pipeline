@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,7 +18,9 @@ from .tasks import TASKS
 STARTED = time.time()
 CURRENT: dict = {}          # the lesson being processed now: url, since, last (finished stage)
 _cache: dict = {}
+_refreshing: set = set()
 CALL: dict = {}             # the model request that is waiting for Google right now
+SENT = 0                    # requests of this process that reached Google (what counts as a retry attempt)
 LOG = Path(os.environ.get("FLASHCARDS_STATUS_LOG") or models.COOLDOWN_FILE.parent / "status_calls.jsonl")
 
 
@@ -35,11 +38,13 @@ def _append(row: dict) -> None:
 
 def call_started(model: str, level: str, key: str | None) -> None:
     keys = models._keys()
-    CALL.update(kid=models._key_id(key or ""), model=model, level=level, key=keys.index(key) if key in keys else 0, since=time.time(), url=CURRENT.get("url"))
+    CALL.update(kid=models._key_id(key or ""), model=model, level=level, key=keys.index(key) if key in keys else 0, since=time.time(), url=CURRENT.get("url"), step=_current_step())
 
 
 def call_done(kind: str, error: str = "") -> None:
+    global SENT
     if CALL:
+        SENT += kind != "net"
         now = time.time()
         _append({**CALL, "t": now, "sec": round(now - CALL["since"], 1), "kind": kind, "error": error[:200]})
         CALL.clear()
@@ -79,9 +84,9 @@ STAGES = [("Transcribe", ("load from archive", "fetch", "transcribe")), ("Extrac
           ("Sync", ("sync",))]
 TASK_NAMES = {"FlashcardCycleReviewReminder": "Review reminder", "FlashcardProcessVoiceNotes": "Voice notes",
               "FlashcardWeeklyVoicePrompt": "Weekly exercise", "FlashcardDeckHealthCheck": "Deck health check",
-              "FlashcardScheduledBackup": "Backup",
+              "FlashcardScheduledBackup": "Backup", 
               "FlashcardUpdateLibs": "Library update", "FlashcardTaskWatch": "Task watcher",
-              "FlashcardListenerGuard": "Listener guard"}
+              "FlashcardListenerGuard": "Listener guard", "FlashcardHealthCheck": "Health check"}
 
 
 def start(url: str) -> None:
@@ -95,7 +100,8 @@ def stage(name: str) -> None:
 
 def end() -> None:
     CURRENT.clear()
-    _cache.clear()
+    for key, (_, value) in list(_cache.items()):
+        _cache[key] = (0, value)          # out of date, but still shown while it is read again
 
 
 def _current_step() -> int | None:
@@ -111,9 +117,21 @@ def _cached(key: str, seconds: int, make):
     hit = _cache.get(key)
     if hit and isinstance(hit[1], dict) and hit[1].get("anki") is False:
         seconds = 5          # "Anki did not answer" is not a fact to keep: it may be starting right now
-    if not hit or time.time() - hit[0] > seconds:
+    if not hit:                           # nothing to show yet: wait for it
         hit = _cache[key] = (time.time(), make())
+    elif time.time() - hit[0] > seconds and key not in _refreshing:
+        _refreshing.add(key)              # show the last answer now, read the new one behind the page
+        threading.Thread(target=_refresh, args=(key, make), daemon=True).start()
     return hit[1]
+
+
+def _refresh(key: str, make) -> None:
+    try:
+        _cache[key] = (time.time(), make())
+    except Exception as e:  # noqa: BLE001 - the last answer stays; the next look tries again
+        print(f"    note: status page could not refresh {key}: {type(e).__name__}: {e}")
+    finally:
+        _refreshing.discard(key)
 
 
 def _tasks() -> list | None:
