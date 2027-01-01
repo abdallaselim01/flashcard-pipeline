@@ -1,4 +1,4 @@
-yt-dlp>=2026.11.23
+yt-dlp>=2026.12.12
 google-genai>=3.7.0,<4
 requests>=2.34.2
 pydantic>=2.14.4,<3
